@@ -19,7 +19,6 @@ import app.remosa.ui.Fixtures
 import app.remosa.ui.screens.onboarding.OnboardingScreen
 import app.remosa.ui.screens.settings.AppearanceSettingsScreen
 import app.remosa.ui.screens.settings.ConnectionSettingsScreen
-import app.remosa.ui.screens.settings.KeyboardSettingsScreen
 import app.remosa.ui.screens.settings.PrivacySettingsScreen
 import app.remosa.ui.screens.settings.SettingsActions
 import app.remosa.ui.screens.settings.SettingsHomeScreen
@@ -69,7 +68,6 @@ class SettingsScreenTest {
         val opened = mutableListOf<SettingsPage>()
         compose.show { SettingsHomeScreen(actions, onOpen = { opened += it }) }
         compose.onNodeWithText(string(R.string.settings_touchpad)).performClick()
-        compose.onNodeWithText(string(R.string.settings_keyboard)).performClick()
         compose.onNodeWithText(string(R.string.settings_connection)).performClick()
         compose.onNodeWithText(string(R.string.settings_appearance)).performClick()
         compose.onNodeWithText(string(R.string.settings_privacy)).performClick()
@@ -117,11 +115,11 @@ class SettingsScreenTest {
         assertEquals(1, left)
     }
 
-    // ── Keyboard, connection, appearance ─────────────────────────────
+    // ── Connection and clipboard, appearance ─────────────────────────────
 
     @Test
     fun `clipboard sharing can be switched off`() {
-        compose.show { KeyboardSettingsScreen(actions.preferences, actions, onBack = {}) }
+        compose.show { ConnectionSettingsScreen(actions.preferences, actions, onBack = {}) }
         compose.onNodeWithText(string(R.string.keyboard_clipboard)).performClick()
         assertFalse(actions.preferences.clipboardSync)
     }
@@ -141,6 +139,12 @@ class SettingsScreenTest {
         compose.show { ConnectionSettingsScreen(actions.preferences, actions, onBack = {}) }
         compose.onNodeWithText(string(R.string.connection_auto)).performClick()
         assertFalse(actions.preferences.autoConnect)
+    }
+
+    @Test
+    fun `orange is the colour to begin with, and the first in the row`() {
+        assertEquals(AccentColor.ORANGE, UserPreferences().accentColor)
+        assertEquals(AccentColor.ORANGE, AccentColor.values().first())
     }
 
     @Test

@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -29,18 +31,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -52,6 +53,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +75,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.remosa.R
@@ -87,6 +90,9 @@ import app.remosa.ui.components.failureTitle
 import app.remosa.ui.theme.Spacing
 import app.remosa.ui.theme.RemosaTheme
 import app.remosa.ui.theme.rememberHaptics
+
+/** From this width on there is room for the PC's name and for icons beside the names of the tabs. */
+private val RoomyWidth = 600.dp
 
 enum class RemoteMode(val icon: ImageVector, val label: Int) {
     PAD(Icons.Rounded.Mouse, R.string.remote_mode_pad),
@@ -174,6 +180,7 @@ fun RemoteScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
             val landscape = maxWidth > maxHeight
+            val roomy = maxWidth >= RoomyWidth
             // Turning the phone changes which keyboard fits it, so a choice made before the turn is forgotten.
             // This is here, not in the Keys tab, which is rebuilt every time it is opened.
             LaunchedEffect(landscape) { keyboardUi.chosenPcLayout = null }
@@ -200,7 +207,7 @@ fun RemoteScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
-                        ConnectionChip(state.connection, compact = true, onClick = { details = true })
+                        ConnectionChip(state.connection, state.transport, compact = true, onClick = { details = true })
                         ModeRail(mode, onSelect = { mode = it }, onOpenScreen = onOpenScreen.takeIf { state.screenAvailable })
                     }
                     content(
@@ -218,36 +225,37 @@ fun RemoteScreen(
                         .fillMaxSize()
                         .statusBarsPadding()
                         .padding(horizontal = Spacing.screen),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
+                    // One row, so that the pad has the rest. The PC's name, its delay and the gestures are behind the chip.
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // The chip is as wide as its words, not as wide as the screen.
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            ConnectionChip(state.connection, compact = false, onClick = { details = true })
-                        }
+                        ConnectionChip(state.connection, state.transport, compact = !roomy, onClick = { details = true })
+                        ModeSwitcher(mode, icons = roomy, onSelect = { mode = it }, modifier = Modifier.weight(1f))
                         if (state.screenAvailable) {
-                            FilledTonalButton(onClick = onOpenScreen, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
-                                Icon(Icons.Rounded.DesktopWindows, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                                Text(stringResource(R.string.remote_screen), Modifier.padding(start = ButtonDefaults.IconSpacing))
-                            }
-                        }
-                        if (mode == RemoteMode.PAD && state.connected) {
-                            IconButton(onClick = { gestures = true }) {
-                                Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = stringResource(R.string.pad_gestures_title))
+                            FilledTonalIconButton(onClick = onOpenScreen) {
+                                Icon(Icons.Rounded.DesktopWindows, contentDescription = stringResource(R.string.remote_screen))
                             }
                         }
                     }
-                    ModeSwitcher(mode, onSelect = { mode = it })
                     content(Modifier.weight(1f).fillMaxWidth().padding(bottom = Spacing.md))
                 }
             }
         }
     }
 
-    if (details) ConnectionDetailsSheet(state, onDisconnect = { details = false; actions.disconnect() }, onSwitch = { details = false; onGoToDevices() }, onDismiss = { details = false })
+    if (details) {
+        ConnectionDetailsSheet(
+            state,
+            onDisconnect = { details = false; actions.disconnect() },
+            onSwitch = { details = false; onGoToDevices() },
+            onGestures = { details = false; gestures = true },
+            onDismiss = { details = false },
+        )
+    }
     if (gestures) GestureHelpSheet(onDismiss = { gestures = false })
 }
 
@@ -354,15 +362,16 @@ private fun NotConnected(connection: ConnectionState, onGoToDevices: () -> Unit)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ModeSwitcher(mode: RemoteMode, onSelect: (RemoteMode) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+private fun ModeSwitcher(mode: RemoteMode, icons: Boolean, onSelect: (RemoteMode) -> Unit, modifier: Modifier = Modifier) {
+    SingleChoiceSegmentedButtonRow(modifier) {
         RemoteMode.values().forEachIndexed { index, item ->
             SegmentedButton(
                 selected = mode == item,
                 onClick = { onSelect(item) },
                 shape = SegmentedButtonDefaults.itemShape(index, RemoteMode.values().size),
-                icon = { SegmentedButtonDefaults.Icon(active = mode == item) { Icon(item.icon, contentDescription = null, modifier = Modifier.width(18.dp)) } },
-                label = { Text(stringResource(item.label)) },
+                // On a phone there is room for the words or the icons, and the words say more.
+                icon = { if (icons) SegmentedButtonDefaults.Icon(active = mode == item) { Icon(item.icon, contentDescription = null, modifier = Modifier.width(18.dp)) } },
+                label = { Text(stringResource(item.label), maxLines = 1) },
             )
         }
     }
@@ -404,6 +413,7 @@ private fun RailItem(icon: ImageVector, label: Int, onClick: () -> Unit, color: 
 @Composable
 private fun ConnectionChip(
     connection: ConnectionState,
+    transport: ConnectionState.Transport?,
     compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -427,16 +437,16 @@ private fun ConnectionChip(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            modifier = Modifier.heightIn(min = 40.dp).padding(horizontal = Spacing.md, vertical = Spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StatusDot(color)
             if (!compact) {
-                Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.widthIn(max = 220.dp), overflow = TextOverflow.Ellipsis)
                 if (detail != null) Text(detail, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Icon(Icons.Rounded.Wifi, contentDescription = name, modifier = Modifier.width(18.dp))
+                Icon(if (transport == ConnectionState.Transport.BLUETOOTH) Icons.Rounded.Bluetooth else Icons.Rounded.Wifi, contentDescription = name, modifier = Modifier.width(18.dp))
             }
         }
     }
@@ -450,6 +460,7 @@ private fun ConnectionDetailsSheet(
     state: RemoteUiState,
     onDisconnect: () -> Unit,
     onSwitch: () -> Unit,
+    onGestures: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -481,6 +492,10 @@ private fun ConnectionDetailsSheet(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 OutlinedButton(onClick = onSwitch, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.remote_switch_device)) }
                 Button(onClick = onDisconnect, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.devices_disconnect)) }
+            }
+            TextButton(onClick = onGestures, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null, modifier = Modifier.padding(end = Spacing.sm).size(18.dp))
+                Text(stringResource(R.string.pad_gestures_title))
             }
         }
     }

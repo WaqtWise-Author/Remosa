@@ -11,7 +11,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -30,11 +30,9 @@ fun SettingsScaffold(
     title: String,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    /** A big title that collapses as the page scrolls: for a top-level page, as on the device list. */
-    large: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val scrollBehavior = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -46,11 +44,9 @@ fun SettingsScaffold(
                     }
                 }
             }
-            if (large) {
-                LargeTopAppBar(title = { Text(title) }, scrollBehavior = scrollBehavior, navigationIcon = back)
-            } else {
-                TopAppBar(title = { Text(title) }, scrollBehavior = scrollBehavior, navigationIcon = back)
-            }
+            // A top-level page, which has no way back, has the larger title, as the device list has.
+            val style = if (onBack == null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
+            TopAppBar(title = { Text(title, style = style) }, scrollBehavior = scrollBehavior, navigationIcon = back)
         },
     ) { padding ->
         Column(

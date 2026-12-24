@@ -107,7 +107,7 @@ object RemosaTheme {
 @Composable
 fun RemosaTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    accent: AccentColor = AccentColor.CYAN,
+    accent: AccentColor = AccentColor.ORANGE,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {

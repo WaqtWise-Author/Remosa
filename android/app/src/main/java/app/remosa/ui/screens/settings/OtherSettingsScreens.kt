@@ -62,26 +62,7 @@ import app.remosa.update.UpdateUi
 import app.remosa.ui.theme.seed
 import app.remosa.core.host.HostOs
 
-// ── Keyboard and clipboard ───────────────────────────────────────────
-
-@Composable
-fun KeyboardSettingsScreen(
-    preferences: UserPreferences,
-    actions: SettingsActions,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SettingsScaffold(title = stringResource(R.string.settings_keyboard), onBack = onBack, modifier = modifier) {
-        SwitchRow(
-            title = stringResource(R.string.keyboard_clipboard),
-            subtitle = stringResource(R.string.keyboard_clipboard_subtitle),
-            checked = preferences.clipboardSync,
-            onCheckedChange = { v -> actions.update { it.copy(clipboardSync = v) } },
-        )
-    }
-}
-
-// ── Connection ───────────────────────────────────────────────────────
+// ── Connection and clipboard ───────────────────────────────────────────────────────
 
 @Composable
 fun ConnectionSettingsScreen(
@@ -107,6 +88,12 @@ fun ConnectionSettingsScreen(
                 if (v) platform.requestNotificationPermission()
                 actions.update { it.copy(keepConnectionAlive = v) }
             },
+        )
+        SwitchRow(
+            title = stringResource(R.string.keyboard_clipboard),
+            subtitle = stringResource(R.string.keyboard_clipboard_subtitle),
+            checked = preferences.clipboardSync,
+            onCheckedChange = { v -> actions.update { it.copy(clipboardSync = v) } },
         )
     }
 }

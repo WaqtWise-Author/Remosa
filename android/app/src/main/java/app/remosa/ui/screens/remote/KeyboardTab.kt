@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tab
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -76,6 +77,7 @@ import app.remosa.core.host.HostProfile
 import app.remosa.core.host.ShortcutId
 import app.remosa.core.input.KeyboardSession
 import app.remosa.ui.components.SectionHeader
+import app.remosa.ui.components.SwitchRow
 import app.remosa.ui.theme.Haptics
 import app.remosa.ui.theme.Spacing
 
@@ -139,6 +141,7 @@ fun KeyboardTab(
     var live by ui::live
     var hidden by ui::hidden
     var help by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
 
     val typing = rememberTypingState(keyboard)
     val focus = remember { FocusRequester() }
@@ -178,7 +181,8 @@ fun KeyboardTab(
                 actions.copyFromPc()
             })
         }
-        for (id in ShortcutId.values()) {
+        // In the order of the full list, however they were chosen.
+        for (id in ShortcutId.values().filter { it in state.preferences.shortcuts }) {
             val chord = HostProfile.chord(id)
             add(ShortcutItem(iconFor(id), labelFor(id), HostProfile.describe(chord)) {
                 beforeKey()
@@ -211,7 +215,7 @@ fun KeyboardTab(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
                     state.pcClipboard?.let { text ->
                         PcClipboardCard(text, onCopy = actions::copyPcClipboardToPhone, onDismiss = actions::dismissPcClipboard)
@@ -219,13 +223,23 @@ fun KeyboardTab(
 
                     // Two columns that scroll up and down, however much room there is: with the phone's keyboard
                     // open there is little, and with it closed a long list still fits by scrolling.
-                    SectionHeader(stringResource(R.string.keys_section_shortcuts), horizontalPadding = 0.dp)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        SectionHeader(stringResource(R.string.keys_section_shortcuts), Modifier.weight(1f), horizontalPadding = 0.dp)
+                        TextButton(onClick = { choosing = true }) {
+                            Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.padding(end = Spacing.sm).size(18.dp))
+                            Text(stringResource(R.string.keys_choose_shortcuts))
+                        }
+                    }
                     FlowRow(
                         maxItemsInEachRow = 2,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         // Each chip already has a 48dp touch target around its 32dp body.
                         verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) { for (item in shortcuts) ShortcutChip(item, haptics, Modifier.weight(1f)) }
+                    ) {
+                        for (item in shortcuts) ShortcutChip(item, haptics, Modifier.weight(1f))
+                        // A last one without a neighbour is as wide as the others.
+                        if (shortcuts.size % 2 == 1) Spacer(Modifier.weight(1f))
+                    }
 
                     if (!state.overWifi) {
                         Text(
@@ -253,6 +267,11 @@ fun KeyboardTab(
                         ) { for (item in shortcuts) ShortcutChip(item, haptics) }
                     } else {
                         Spacer(Modifier.weight(1f))
+                    }
+                    if (shortcutsAboveKeys) {
+                        IconButton(onClick = { choosing = true }) {
+                            Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.keys_choose_title))
+                        }
                     }
                     IconButton(onClick = { help = true }) {
                         Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = stringResource(R.string.keys_menu_help))
@@ -299,6 +318,35 @@ fun KeyboardTab(
     }
 
     if (help) KeyHelpSheet(onDismiss = { help = false })
+    if (choosing) ShortcutsSheet(state.preferences.shortcuts, actions::showShortcut, onDismiss = { choosing = false })
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShortcutsSheet(shown: Set<ShortcutId>, onShow: (ShortcutId, Boolean) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        ShortcutChoices(shown, onShow)
+    }
+}
+
+/** Every shortcut there is, with a switch for whether the tab shows it. */
+@Composable
+internal fun ShortcutChoices(shown: Set<ShortcutId>, onShow: (ShortcutId, Boolean) -> Unit) {
+    Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Spacing.xl)) {
+        Text(
+            stringResource(R.string.keys_choose_title),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(horizontal = Spacing.screen).padding(bottom = Spacing.sm),
+        )
+        for (id in ShortcutId.values()) {
+            SwitchRow(
+                title = labelFor(id),
+                subtitle = HostProfile.describe(HostProfile.chord(id)),
+                checked = id in shown,
+                onCheckedChange = { onShow(id, it) },
+            )
+        }
+    }
 }
 
 /** The options for typing, behind one button so that the line has room for what is typed. */

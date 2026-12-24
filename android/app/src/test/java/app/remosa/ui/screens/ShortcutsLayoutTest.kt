@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.remosa.R
+import app.remosa.core.host.ShortcutId
 import app.remosa.core.input.InputEvent
 import app.remosa.core.input.KeyboardSession
 import app.remosa.ui.Fixtures
@@ -40,6 +41,7 @@ class ShortcutsLayoutTest {
         override fun copyPcClipboardToPhone() {}
         override fun dismissPcClipboard() {}
         override fun mediaVisible(visible: Boolean) {}
+        override fun showShortcut(id: ShortcutId, shown: Boolean) {}
     }
 
     @Before

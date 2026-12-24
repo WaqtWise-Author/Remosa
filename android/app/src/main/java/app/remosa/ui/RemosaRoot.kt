@@ -66,7 +66,6 @@ import app.remosa.ui.screens.settings.LicensesScreen
 import app.remosa.ui.navigation.Licenses
 import app.remosa.ui.screens.settings.AppearanceSettingsScreen
 import app.remosa.ui.screens.settings.ConnectionSettingsScreen
-import app.remosa.ui.screens.settings.KeyboardSettingsScreen
 import app.remosa.ui.screens.settings.PrivacySettingsScreen
 import app.remosa.ui.screens.settings.SettingsHomeScreen
 import app.remosa.ui.screens.settings.SettingsPage
@@ -237,7 +236,6 @@ fun RemosaRoot(
                         val back = { navController.popBackStack(); Unit }
                         when (page) {
                             SettingsPage.TOUCHPAD -> TouchpadSettingsScreen(preferences, settingsViewModel, back)
-                            SettingsPage.KEYBOARD -> KeyboardSettingsScreen(preferences, settingsViewModel, back)
                             SettingsPage.CONNECTION -> ConnectionSettingsScreen(preferences, settingsViewModel, back)
                             SettingsPage.APPEARANCE -> AppearanceSettingsScreen(preferences, settingsViewModel, back)
                             SettingsPage.PRIVACY -> PrivacySettingsScreen(paired, settingsViewModel, back)

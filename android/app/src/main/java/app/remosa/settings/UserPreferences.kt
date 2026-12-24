@@ -1,5 +1,6 @@
 package app.remosa.settings
 
+import app.remosa.core.host.ShortcutId
 import kotlinx.serialization.Serializable
 
 /**
@@ -34,6 +35,8 @@ data class UserPreferences(
     // ── Keyboard & clipboard ─────────────────────────────────────────
     /** Offer to copy the clipboard between phone and PC (always explicit, never automatic). */
     val clipboardSync: Boolean = true,
+    /** The shortcuts the Keys tab shows. The rest can be added there. */
+    val shortcuts: Set<ShortcutId> = DefaultShortcuts,
 
     // ── Connection ───────────────────────────────────────────────────
     /** Connect to the most recently used PC when the app opens and it is on the network. */
@@ -45,7 +48,7 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Use Material You colours from the wallpaper (Android 12+) instead of the accent. */
     val dynamicColor: Boolean = false,
-    val accentColor: AccentColor = AccentColor.CYAN,
+    val accentColor: AccentColor = AccentColor.ORANGE,
 
     // ── Feedback ─────────────────────────────────────────────────────
     val hapticFeedback: Boolean = true,
@@ -69,4 +72,9 @@ enum class AccelerationCurve { LINEAR, MACOS, WINDOWS, FLAT }
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 @Serializable
-enum class AccentColor { CYAN, PURPLE, GREEN, ORANGE, RED }
+enum class AccentColor { ORANGE, CYAN, PURPLE, GREEN, RED }
+
+/** The few that everyone uses, so that they fit above an open phone keyboard. */
+val DefaultShortcuts: Set<ShortcutId> = setOf(
+    ShortcutId.COPY, ShortcutId.PASTE, ShortcutId.CUT, ShortcutId.UNDO, ShortcutId.SELECT_ALL, ShortcutId.SWITCH_APP,
+)

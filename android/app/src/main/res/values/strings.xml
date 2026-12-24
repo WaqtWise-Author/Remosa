@@ -214,6 +214,8 @@
     <string name="keys_show_text">Show what I type</string>
     <string name="keys_field_description">Text sent to the PC as you type</string>
     <string name="keys_section_shortcuts">Shortcuts</string>
+    <string name="keys_choose_shortcuts">Choose</string>
+    <string name="keys_choose_title">Shortcuts to show</string>
     <string name="keys_function_keys">Function keys</string>
     <string name="keys_function_keys_shown">Function keys shown</string>
     <string name="keys_function_keys_hidden">Function keys hidden</string>
@@ -307,10 +309,8 @@
     <string name="settings_title">Settings</string>
     <string name="settings_touchpad">Touchpad</string>
     <string name="settings_touchpad_subtitle">Speed, scrolling and gestures</string>
-    <string name="settings_keyboard">Keyboard and clipboard</string>
-    <string name="settings_keyboard_subtitle">Clipboard sharing and PC type</string>
-    <string name="settings_connection">Connection</string>
-    <string name="settings_connection_subtitle">Reconnecting and background use</string>
+    <string name="settings_connection">Connection and clipboard</string>
+    <string name="settings_connection_subtitle">Reconnecting, background use and sharing</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_subtitle">Theme and accent color</string>
     <!-- Updates (Settings, About) -->

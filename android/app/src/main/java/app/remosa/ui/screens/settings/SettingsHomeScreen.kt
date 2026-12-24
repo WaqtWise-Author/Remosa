@@ -3,7 +3,6 @@ package app.remosa.ui.screens.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Security
@@ -33,10 +32,9 @@ fun SettingsHomeScreen(
     updateAvailable: Boolean = false,
 ) {
     var confirmReset by remember { mutableStateOf(false) }
-    SettingsScaffold(title = stringResource(R.string.settings_title), onBack = null, large = true, modifier = modifier) {
+    SettingsScaffold(title = stringResource(R.string.settings_title), onBack = null, modifier = modifier) {
         Column {
             NavigationRow(Icons.Rounded.Mouse, stringResource(R.string.settings_touchpad), stringResource(R.string.settings_touchpad_subtitle), { onOpen(SettingsPage.TOUCHPAD) })
-            NavigationRow(Icons.Rounded.Keyboard, stringResource(R.string.settings_keyboard), stringResource(R.string.settings_keyboard_subtitle), { onOpen(SettingsPage.KEYBOARD) })
             NavigationRow(Icons.Rounded.Wifi, stringResource(R.string.settings_connection), stringResource(R.string.settings_connection_subtitle), { onOpen(SettingsPage.CONNECTION) })
             NavigationRow(Icons.Rounded.Palette, stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_subtitle), { onOpen(SettingsPage.APPEARANCE) })
             NavigationRow(Icons.Rounded.Security, stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_subtitle), { onOpen(SettingsPage.PRIVACY) })
@@ -68,4 +66,4 @@ fun SettingsHomeScreen(
 }
 
 /** The pages under Settings. */
-enum class SettingsPage { TOUCHPAD, KEYBOARD, CONNECTION, APPEARANCE, PRIVACY, ABOUT }
+enum class SettingsPage { TOUCHPAD, CONNECTION, APPEARANCE, PRIVACY, ABOUT }

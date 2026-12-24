@@ -26,16 +26,16 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -54,7 +54,6 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -119,7 +118,7 @@ fun DevicesScreen(
     onScan: () -> Unit = {},
 ) {
     val platform = LocalPlatformActions.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     // The pull-to-refresh spinner belongs to the pull. A search that starts by itself when the
     // screen opens shows only the turning refresh icon, not a spinner floating over the list.
     var pulled by remember { mutableStateOf(false) }
@@ -137,8 +136,8 @@ fun DevicesScreen(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.devices_title)) },
+            TopAppBar(
+                title = { Text(stringResource(R.string.devices_title), style = MaterialTheme.typography.headlineSmall) },
                 scrollBehavior = scrollBehavior,
                 actions = {
                     IconButton(onClick = { helpOpen = true }) {
@@ -147,17 +146,6 @@ fun DevicesScreen(
                     RefreshButton(searching = state.searching, onClick = actions::refresh)
                 },
             )
-        },
-        floatingActionButton = {
-            // With nothing listed yet, the empty state offers every way in itself; a button floating over
-            // its last line would only get in the way.
-            if (state.devices.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = { addSheet = AddTab.ADDRESS },
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text(stringResource(R.string.devices_add)) },
-                )
-            }
         },
     ) { padding ->
         PullToRefreshBox(
@@ -322,7 +310,7 @@ private fun DeviceList(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 96.dp),
+        contentPadding = PaddingValues(bottom = Spacing.xl),
     ) {
         if (connection !is ConnectionState.Disconnected) {
             item(key = "hero") {
@@ -364,6 +352,16 @@ private fun DeviceList(
                 item(key = "header-nearby") { SectionHeader(stringResource(R.string.devices_section_nearby)) }
                 items(state.nearby, key = { "nearby-" + it.id }) { entry ->
                     DeviceRow(entry, rowStateOf(entry), onClick = { actions.connect(entry) }, nowMs = nowMs)
+                }
+            }
+            // After the list and not floating over it, where it covered the last PC's own button.
+            item(key = "add") {
+                FilledTonalButton(
+                    onClick = { onAdd(AddTab.ADDRESS) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.padding(end = Spacing.sm))
+                    Text(stringResource(R.string.devices_add))
                 }
             }
             item(key = "help") {

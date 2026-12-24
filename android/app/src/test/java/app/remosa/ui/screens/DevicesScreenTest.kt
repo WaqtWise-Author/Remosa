@@ -86,7 +86,7 @@ class DevicesScreenTest {
         compose.show(platform) { DevicesScreen(state, actions, onOpenRemote, nowMs = Fixtures.NOW, onScan = { scans++ }) }
 
     private fun openAddSheet() {
-        // With PCs listed, the way in is the button that floats; with none, the empty state has its own.
+        // With PCs listed, the way in is the button after them; with none, the empty state has its own.
         val button = compose.onAllNodesWithText(string(R.string.devices_add), useUnmergedTree = true)
         if (button.fetchSemanticsNodes().isNotEmpty()) {
             button[0].performClick()
@@ -274,6 +274,23 @@ class DevicesScreenTest {
         compose.onNodeWithText(string(R.string.add_connect)).assertIsEnabled().performClick()
         compose.settle()
         assertEquals(listOf("192.168.1.20" to 27631), actions.addresses)
+    }
+
+    @Test
+    fun `nothing lies over the button that pairs a PC, or over any other`() {
+        show(Fixtures.devicesConnected)
+        val pair = compose.onNodeWithText(string(R.string.devices_pair)).fetchSemanticsNode().boundsInRoot
+        val add = compose.onNodeWithText(string(R.string.devices_add)).fetchSemanticsNode().boundsInRoot
+        assertTrue("Pair is at $pair, Add device at $add", !pair.overlaps(add))
+        assertTrue("Add device follows the list", add.top >= pair.bottom)
+    }
+
+    @Test
+    fun `the list begins near the top of the screen`() {
+        show(Fixtures.devicesList)
+        val first = compose.onNodeWithText(string(R.string.devices_section_yours)).fetchSemanticsNode().boundsInRoot
+        val density = compose.density.density
+        assertTrue("it begins at ${first.top / density} dp", first.top / density < 100f)
     }
 
     @Test

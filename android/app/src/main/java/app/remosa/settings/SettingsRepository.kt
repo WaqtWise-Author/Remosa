@@ -9,8 +9,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.remosa.core.host.ShortcutId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -25,6 +28,21 @@ val Context.settingsDataStore: DataStore<Preferences>
         name = "remosa_settings",
         corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
     )
+
+/** Goes up when the app's own colour changes. 2: orange, like the icon. */
+internal const val LOOK = 2
+
+/**
+ * The colour to use for one that was saved. Every setting is saved whenever one changes, so blue saved before
+ * [LOOK] 2 is nearly always the default of that time and not a choice: it becomes today's default. Any other
+ * colour was chosen, and stays.
+ */
+internal fun savedAccent(saved: AccentColor, look: Int?): AccentColor =
+    if ((look ?: 1) < 2 && saved == AccentColor.CYAN) UserPreferences().accentColor else saved
+
+/** The shortcuts saved by name, without any this version does not know. Null if none were ever saved. */
+internal fun savedShortcuts(names: Set<String>?): Set<ShortcutId>? =
+    names?.let { saved -> ShortcutId.values().filterTo(LinkedHashSet()) { it.name in saved } }
 
 /**
  * Reads and writes the [UserPreferences] backed by Preferences DataStore.
@@ -55,6 +73,7 @@ class SettingsRepository(private val context: Context) {
         val SHOW_SCROLL_STRIP = booleanPreferencesKey("show_scroll_strip")
         // Keyboard & clipboard
         val CLIPBOARD_SYNC = booleanPreferencesKey("clipboard_sync")
+        val SHORTCUTS = stringSetPreferencesKey("shortcuts")
         // Connection
         val AUTO_CONNECT = booleanPreferencesKey("auto_connect")
         val KEEP_ALIVE = booleanPreferencesKey("keep_alive")
@@ -62,6 +81,8 @@ class SettingsRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val ACCENT_COLOR = stringPreferencesKey("accent_color")
+        /** Which of the app's looks the colour above was saved under (see [savedAccent]). */
+        val LOOK = intPreferencesKey("look")
         // Feedback
         val HAPTIC = booleanPreferencesKey("haptic")
         // Updates
@@ -113,11 +134,12 @@ class SettingsRepository(private val context: Context) {
             showTouchpadButtons = p[Keys.SHOW_TOUCHPAD_BUTTONS] ?: d.showTouchpadButtons,
             showScrollStrip = p[Keys.SHOW_SCROLL_STRIP] ?: d.showScrollStrip,
             clipboardSync = p[Keys.CLIPBOARD_SYNC] ?: d.clipboardSync,
+            shortcuts = savedShortcuts(p[Keys.SHORTCUTS]) ?: d.shortcuts,
             autoConnect = p[Keys.AUTO_CONNECT] ?: d.autoConnect,
             keepConnectionAlive = p[Keys.KEEP_ALIVE] ?: d.keepConnectionAlive,
             themeMode = enumOf(p[Keys.THEME_MODE], d.themeMode),
             dynamicColor = p[Keys.DYNAMIC_COLOR] ?: d.dynamicColor,
-            accentColor = enumOf(p[Keys.ACCENT_COLOR], d.accentColor),
+            accentColor = savedAccent(enumOf(p[Keys.ACCENT_COLOR], d.accentColor), p[Keys.LOOK]),
             hapticFeedback = p[Keys.HAPTIC] ?: d.hapticFeedback,
             checkForUpdates = p[Keys.CHECK_FOR_UPDATES] ?: d.checkForUpdates,
             onboardingShown = p[Keys.ONBOARDING_SHOWN] ?: d.onboardingShown,
@@ -139,11 +161,13 @@ class SettingsRepository(private val context: Context) {
         p[Keys.SHOW_TOUCHPAD_BUTTONS] = u.showTouchpadButtons
         p[Keys.SHOW_SCROLL_STRIP] = u.showScrollStrip
         p[Keys.CLIPBOARD_SYNC] = u.clipboardSync
+        p[Keys.SHORTCUTS] = u.shortcuts.mapTo(HashSet()) { it.name }
         p[Keys.AUTO_CONNECT] = u.autoConnect
         p[Keys.KEEP_ALIVE] = u.keepConnectionAlive
         p[Keys.THEME_MODE] = u.themeMode.name
         p[Keys.DYNAMIC_COLOR] = u.dynamicColor
         p[Keys.ACCENT_COLOR] = u.accentColor.name
+        p[Keys.LOOK] = LOOK
         p[Keys.HAPTIC] = u.hapticFeedback
         p[Keys.CHECK_FOR_UPDATES] = u.checkForUpdates
         p[Keys.ONBOARDING_SHOWN] = u.onboardingShown

@@ -62,6 +62,7 @@ The Keys tab is mostly about how it behaves with the phone's own keyboard, which
 - [ ] Held sideways, the PC keyboard is shown by itself, with the shortcuts in a row above it.
 - [ ] Leave *Ctrl* on and open the Pad: a *Ctrl + …* pill shows above the pad, and tapping it lets go.
 - [ ] Shortcut chips (Copy, Paste, Undo, Switch app ...) do the right thing.
+- [ ] *Choose* adds and removes shortcuts, and they are the same after the app is closed and opened again.
 - [ ] *Paste from phone* puts the phone's clipboard text on the PC. *Copy from PC* brings the PC's back.
 
 ## Media and actions

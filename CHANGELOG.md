@@ -4,8 +4,20 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **Android:** the Keys tab shows the shortcuts you choose (**Choose**, beside the word *Shortcuts*). It starts with the six most used; before, all twelve were always there.
+
+### Fixed
+
+- **Android:** the **Add device** button lay over the **Pair** button of the last PC in the list. It now comes after the list.
+
 ### Changed
 
+- **Android:** the app is orange, like its icon. A phone that still has the old blue changes with the update; any other color you chose stays, and blue is still in *Appearance*.
+- **Android:** the touchpad is larger. One slim row stands above it instead of two; the PC's name, the delay and the list of gestures open from the first button in it.
+- **Android:** *Devices* and *Settings* begin at the top of the screen, without the empty band above the title.
+- **Android:** the two settings pages *Keyboard and clipboard* and *Connection* are one, *Connection and clipboard*.
 - **Windows:** updated the libraries behind the tray icon and its event loop (`tray-icon` 0.28, `tao` 0.38, which fixes a freeze while waiting for an event), the network cards (`if-addrs` 0.16) and the connections (`tokio` 1.55).
 - Updated the actions that the workflows use.
 

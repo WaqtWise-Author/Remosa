@@ -67,6 +67,9 @@ interface RemoteActions {
     fun dismissPcClipboard()
     fun mediaVisible(visible: Boolean)
 
+    /** Puts a shortcut on the Keys tab, or takes it off. */
+    fun showShortcut(id: ShortcutId, shown: Boolean)
+
     companion object {
         /** Does nothing; for previews and tests. */
         val None = object : RemoteActions {
@@ -77,6 +80,7 @@ interface RemoteActions {
             override fun copyPcClipboardToPhone() = Unit
             override fun dismissPcClipboard() = Unit
             override fun mediaVisible(visible: Boolean) = Unit
+            override fun showShortcut(id: ShortcutId, shown: Boolean) = Unit
         }
     }
 }
@@ -159,6 +163,12 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application),
     override fun copyPcClipboardToPhone() = manager.copyPcClipboardToPhone()
     override fun dismissPcClipboard() = manager.clipboard.clearLatest()
     override fun mediaVisible(visible: Boolean) = manager.setNowPlayingActive(visible)
+
+    override fun showShortcut(id: ShortcutId, shown: Boolean) {
+        viewModelScope.launch {
+            settings.update { it.copy(shortcuts = if (shown) it.shortcuts + id else it.shortcuts - id) }
+        }
+    }
 
     override fun onCleared() {
         manager.setNowPlayingActive(false)

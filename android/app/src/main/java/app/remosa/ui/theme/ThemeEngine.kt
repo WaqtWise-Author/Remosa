@@ -113,6 +113,13 @@ internal object ThemeEngine {
     private const val SUCCESS_HUE = 150.0
     private const val WARNING_HUE = 85.0
 
+    /**
+     * Material uses tones 40 and 80, at which orange is brown and beige. These are as close to the accent itself
+     * as text in it can be and still be read on every surface.
+     */
+    private const val PRIMARY_LIGHT = 46
+    private const val PRIMARY_DARK = 74
+
     private const val MIN_ACCENT_CHROMA = 0.085
     private const val MAX_ACCENT_CHROMA = 0.20
 
@@ -136,7 +143,7 @@ internal object ThemeEngine {
 
         return if (dark) {
             SchemeRoles(
-                primary = primary.tone(80), onPrimary = primary.tone(20),
+                primary = primary.tone(PRIMARY_DARK), onPrimary = primary.tone(15),
                 primaryContainer = primary.tone(30), onPrimaryContainer = primary.tone(90),
                 secondary = secondary.tone(80), onSecondary = secondary.tone(20),
                 secondaryContainer = secondary.tone(30), onSecondaryContainer = secondary.tone(90),
@@ -147,7 +154,7 @@ internal object ThemeEngine {
                 background = neutral.tone(6), onBackground = neutral.tone(90),
                 surface = neutral.tone(6), onSurface = neutral.tone(90),
                 surfaceVariant = neutralVariant.tone(30), onSurfaceVariant = neutralVariant.tone(80),
-                surfaceTint = primary.tone(80),
+                surfaceTint = primary.tone(PRIMARY_DARK),
                 surfaceDim = neutral.tone(6), surfaceBright = neutral.tone(24),
                 surfaceContainerLowest = neutral.tone(4), surfaceContainerLow = neutral.tone(10),
                 surfaceContainer = neutral.tone(12), surfaceContainerHigh = neutral.tone(17),
@@ -159,7 +166,7 @@ internal object ThemeEngine {
             )
         } else {
             SchemeRoles(
-                primary = primary.tone(40), onPrimary = primary.tone(100),
+                primary = primary.tone(PRIMARY_LIGHT), onPrimary = primary.tone(100),
                 primaryContainer = primary.tone(90), onPrimaryContainer = primary.tone(10),
                 secondary = secondary.tone(40), onSecondary = secondary.tone(100),
                 secondaryContainer = secondary.tone(90), onSecondaryContainer = secondary.tone(10),
@@ -170,7 +177,7 @@ internal object ThemeEngine {
                 background = neutral.tone(98), onBackground = neutral.tone(10),
                 surface = neutral.tone(98), onSurface = neutral.tone(10),
                 surfaceVariant = neutralVariant.tone(90), onSurfaceVariant = neutralVariant.tone(30),
-                surfaceTint = primary.tone(40),
+                surfaceTint = primary.tone(PRIMARY_LIGHT),
                 surfaceDim = neutral.tone(87), surfaceBright = neutral.tone(98),
                 surfaceContainerLowest = neutral.tone(100), surfaceContainerLow = neutral.tone(96),
                 surfaceContainer = neutral.tone(94), surfaceContainerHigh = neutral.tone(92),

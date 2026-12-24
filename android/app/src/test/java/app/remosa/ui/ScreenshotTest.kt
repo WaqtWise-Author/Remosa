@@ -54,7 +54,6 @@ import app.remosa.ui.screens.screen.PcScreenActions
 import app.remosa.ui.screens.settings.AboutScreen
 import app.remosa.ui.screens.settings.AppearanceSettingsScreen
 import app.remosa.ui.screens.settings.ConnectionSettingsScreen
-import app.remosa.ui.screens.settings.KeyboardSettingsScreen
 import app.remosa.ui.screens.settings.PrivacySettingsScreen
 import app.remosa.ui.screens.settings.SettingsActions
 import app.remosa.ui.screens.settings.SettingsHomeScreen
@@ -98,7 +97,7 @@ class ScreenshotTest {
     private fun shot(
         name: String,
         dark: Boolean = false,
-        accent: AccentColor = AccentColor.CYAN,
+        accent: AccentColor = AccentColor.ORANGE,
         interact: () -> Unit = {},
         content: @Composable () -> Unit,
     ) {
@@ -284,8 +283,6 @@ class ScreenshotTest {
     @Test fun settings_touchpad() = shot("settings-touchpad") {
         TouchpadSettingsScreen(UserPreferences(), SettingsActions.None, onBack = {})
     }
-
-    @Test fun settings_keyboard() = shot("settings-keyboard") { KeyboardSettingsScreen(UserPreferences(), SettingsActions.None, onBack = {}) }
 
     @Test fun settings_connection() = shot("settings-connection") { ConnectionSettingsScreen(UserPreferences(), SettingsActions.None, onBack = {}) }
 

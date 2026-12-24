@@ -1,6 +1,8 @@
 package app.remosa.ui.screens
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -8,10 +10,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import app.remosa.R
+import app.remosa.core.host.ShortcutId
 import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.HidKeyCodes
 import app.remosa.core.input.InputEvent
 import app.remosa.core.input.KeyboardSession
+import app.remosa.settings.UserPreferences
 import app.remosa.ui.Fixtures
 import app.remosa.ui.screens.remote.RemoteActions
 import app.remosa.ui.screens.remote.RemoteScreen
@@ -39,6 +43,7 @@ class RemoteScreenTest {
     private var wentToDevices = 0
     private var pasted = 0
     private var openedScreen = 0
+    private val shortcutChoices = mutableListOf<Pair<ShortcutId, Boolean>>()
 
     private val actions = object : RemoteActions {
         override fun send(event: InputEvent) { sent += event }
@@ -48,6 +53,7 @@ class RemoteScreenTest {
         override fun copyPcClipboardToPhone() {}
         override fun dismissPcClipboard() {}
         override fun mediaVisible(visible: Boolean) {}
+        override fun showShortcut(id: ShortcutId, shown: Boolean) { shortcutChoices += id to shown }
     }
 
     /** The keyboard shares the same record of what was sent as everything else. */
@@ -80,17 +86,48 @@ class RemoteScreenTest {
 
     // ── Shell ────────────────────────────────────────────────────────
 
+    /** On a phone the chip is a dot and an icon, so that the pad gets the room. */
+    private val chip get() = compose.onNodeWithContentDescription("Desk PC")
+
     @Test
-    fun `the connection chip names the PC and its latency`() {
+    fun `the connection chip leads to the PC's name and its latency`() {
+        show(Fixtures.remote())
+        chip.assertIsDisplayed().performClick()
+        compose.settle()
+        compose.onNodeWithText("Desk PC").assertExists()
+        compose.onNodeWithText(string(R.string.devices_latency, 4), substring = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-240dpi")
+    fun `where there is room the chip names the PC itself`() {
         show(Fixtures.remote())
         compose.onNodeWithText("Desk PC").assertIsDisplayed()
         compose.onNodeWithText(string(R.string.devices_latency, 4)).assertIsDisplayed()
     }
 
     @Test
+    fun `one row of controls stands above the pad, which has the rest`() {
+        show(Fixtures.remoteWithScreen())
+        val pad = compose.onNodeWithContentDescription(string(R.string.pad_description)).fetchSemanticsNode().boundsInRoot
+        val density = compose.density.density
+        assertTrue("the pad begins at ${pad.top / density} dp", pad.top / density <= 76f)
+    }
+
+    @Test
+    fun `the gestures are explained behind the chip`() {
+        show(Fixtures.remote())
+        chip.performClick()
+        compose.settle()
+        compose.onNodeWithText(string(R.string.pad_gestures_title)).performClick()
+        compose.settle()
+        compose.onNodeWithText(string(R.string.pad_gesture_move)).assertExists()
+    }
+
+    @Test
     fun `the screen is offered when the PC can show it, and only then`() {
         show(Fixtures.remoteWithScreen())
-        compose.onNodeWithText(string(R.string.remote_screen)).performClick()
+        compose.onNodeWithContentDescription(string(R.string.remote_screen)).performClick()
         assertEquals(1, openedScreen)
     }
 
@@ -99,7 +136,7 @@ class RemoteScreenTest {
         assertTrue(!Fixtures.remote().screenAvailable)
         assertTrue(!Fixtures.remoteWithScreen(ConnectionState.Connected("Desk PC", ConnectionState.Transport.BLUETOOTH)).screenAvailable)
         show(Fixtures.remote())
-        compose.onNodeWithText(string(R.string.remote_screen)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.remote_screen)).assertDoesNotExist()
     }
 
     @Test
@@ -141,7 +178,7 @@ class RemoteScreenTest {
     @Test
     fun `the connection details can end the connection`() {
         show(Fixtures.remote())
-        compose.onNodeWithText("Desk PC").performClick()
+        chip.performClick()
         compose.settle()
         compose.onNodeWithText(string(R.string.devices_disconnect)).performClick()
         assertEquals(1, disconnected)
@@ -286,6 +323,34 @@ class RemoteScreenTest {
         openTab(R.string.remote_mode_keys)
         compose.onNodeWithText(string(R.string.shortcut_copy)).activate()
         assertEquals(tap(HidKeyCodes.C, InputEvent.Modifiers(leftCtrl = true)), sent)
+    }
+
+    @Test
+    fun `only the chosen shortcuts are shown`() {
+        show(Fixtures.remote(preferences = UserPreferences(shortcuts = setOf(ShortcutId.SAVE, ShortcutId.REFRESH))))
+        openTab(R.string.remote_mode_keys)
+        compose.onNodeWithText(string(R.string.shortcut_save)).assertExists()
+        compose.onNodeWithText(string(R.string.shortcut_refresh)).assertExists()
+        compose.onNodeWithText(string(R.string.shortcut_copy)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `at first the shortcuts are the few that everyone uses`() {
+        show(Fixtures.remote())
+        openTab(R.string.remote_mode_keys)
+        compose.onNodeWithText(string(R.string.shortcut_undo)).assertExists()
+        compose.onNodeWithText(string(R.string.shortcut_close_tab)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the shortcuts to show are chosen from a list of all of them`() {
+        show(Fixtures.remote())
+        openTab(R.string.remote_mode_keys)
+        compose.onNodeWithText(string(R.string.keys_choose_shortcuts)).performClick()
+        compose.settle()
+        compose.activate(compose.onNodeWithText(string(R.string.shortcut_find)))
+        compose.activate(compose.onNode(hasText(string(R.string.shortcut_copy)) and isToggleable()))
+        assertEquals(listOf(ShortcutId.FIND to true, ShortcutId.COPY to false), shortcutChoices)
     }
 
     @Test
