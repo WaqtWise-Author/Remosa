@@ -3,6 +3,7 @@ name: Release
 # Publishes the version that the code says it is: Actions, Release, Run workflow. It builds and tests everything (CI),
 # signs the list of checksums, tags the commit and publishes, and Remosa on the PC and on the phone then offers it.
 # Before that: scripts/bump-version.sh, and write the changelog.
+# Do not change the workflows on main while it runs: GitHub then refuses to publish ("Resource not accessible").
 on:
   workflow_dispatch:
 
