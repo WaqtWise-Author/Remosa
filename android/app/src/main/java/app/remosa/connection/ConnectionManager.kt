@@ -37,6 +37,7 @@ import app.remosa.core.wifi.SystemLocalNetworks
 import app.remosa.core.wifi.PairingIntro
 import app.remosa.core.wifi.PairingInvite
 import app.remosa.core.wifi.ServerMessage
+import app.remosa.core.wifi.WakeOnLan
 import app.remosa.core.wifi.WifiInputDispatcher
 import app.remosa.core.wifi.WifiPerformanceManager
 import app.remosa.service.RemosaConnectionService
@@ -46,6 +47,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -87,7 +89,14 @@ class ConnectionManager internal constructor(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     /** The phone's own networks, to say whether a PC that does not answer is on the same one. */
     private val localNetworks: LocalNetworks = SystemLocalNetworks,
+    private val wakeTiming: WakeTiming = WakeTiming(),
+    /** Sends the packet that wakes a PC: its network cards, then where to. A seam, so that tests can listen. */
+    private val sendWakeUp: (addresses: List<String>, destinations: List<String>) -> Unit =
+        { addresses, destinations -> WakeOnLan.send(addresses, destinations, prepare = lan::bind) },
 ) {
+
+    /** How long to go on trying to wake a PC. Waking from sleep takes seconds; starting up takes a minute or more. */
+    data class WakeTiming(val everyMs: Long = 1_500, val giveUpAfterMs: Long = 90_000)
 
     private val settings = SettingsRepository(app)
     private val hid = HidController(app)
@@ -145,6 +154,11 @@ class ConnectionManager internal constructor(
     private val _pairing = MutableStateFlow<PairingUiState?>(null)
     val pairing: StateFlow<PairingUiState?> = _pairing.asStateFlow()
 
+    private val _wake = MutableStateFlow<WakeState?>(null)
+
+    /** The PC being woken, or that would not wake; null when that is not going on. */
+    val wake: StateFlow<WakeState?> = _wake.asStateFlow()
+
     private val _bluetoothDevices = MutableStateFlow<List<BluetoothDeviceInfo>>(emptyList())
     val bluetoothDevices: StateFlow<List<BluetoothDeviceInfo>> = _bluetoothDevices.asStateFlow()
 
@@ -162,6 +176,7 @@ class ConnectionManager internal constructor(
     // ── Internal bookkeeping ─────────────────────────────────────────
 
     private var connectJob: Job? = null
+    private var wakeJob: Job? = null
     private var retry: (() -> Unit)? = null
     private var discoveryWanted = false
     private var autoConnectDone = false
@@ -370,6 +385,7 @@ class ConnectionManager internal constructor(
     private fun beginAttempt() {
         userDisconnected = false
         connectJob?.cancel()
+        dismissWake()
         _pairing.value = null
     }
 
@@ -391,13 +407,12 @@ class ConnectionManager internal constructor(
         withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val existing = store.all().firstOrNull { it.publicKey == candidate.publicKey }
+            // What is already known about it (what it runs, how to wake it) stays until it says otherwise.
             store.put(
-                PairedDevice(
-                    publicKey = candidate.publicKey,
+                (existing ?: PairedDevice(candidate.publicKey, candidate.name, candidate.host, candidate.port, pairedAtMs = now)).copy(
                     name = candidate.name,
                     host = candidate.host,
                     port = candidate.port,
-                    pairedAtMs = existing?.pairedAtMs ?: now,
                     lastConnectedMs = now,
                 ),
             )
@@ -405,17 +420,21 @@ class ConnectionManager internal constructor(
             _paired.value = store.all()
         }
         _pairing.value = null
-        rememberOperatingSystem(candidate.publicKey)
+        rememberHostInfo(candidate.publicKey)
     }
 
-    /** Once the PC says what it runs, keep that with the paired device so the list can show it. */
-    private fun rememberOperatingSystem(publicKey: String) {
+    /** Once the PC says what it runs and how to wake it, keep that with the paired device. */
+    private fun rememberHostInfo(publicKey: String) {
         scope.launch {
             val info = withTimeoutOrNull(OS_WAIT_MS) { wifi.hostInfo.first { it.os != HostOs.UNKNOWN } } ?: return@launch
             withContext(Dispatchers.IO) {
                 val device = store.all().firstOrNull { it.publicKey == publicKey } ?: return@withContext
-                if (device.osName != info.os.name) {
-                    store.put(device.copy(osName = info.os.name))
+                val updated = device.copy(
+                    osName = info.os.name,
+                    wakeAddresses = info.wakeAddresses.ifEmpty { device.wakeAddresses },
+                )
+                if (updated != device) {
+                    store.put(updated)
                     _paired.value = store.all()
                 }
             }
@@ -484,17 +503,70 @@ class ConnectionManager internal constructor(
         }
     }
 
+    // ── Waking a sleeping PC ─────────────────────────────────────────
+
+    /**
+     * Wake a paired PC that is asleep, and connect to it once it is back. The packet is repeated until the PC
+     * answers, because one is easily lost and nothing ever confirms it.
+     */
+    fun wake(entry: DeviceEntry) {
+        val key = entry.publicKey ?: return
+        if (entry.wakeAddresses.isEmpty()) return
+        beginAttempt()
+        // The message that it could not be reached is what led here; it has been dealt with.
+        if (connectionState.value is ConnectionState.Failed) disconnectTransports()
+        _wake.value = WakeState.Waking(entry)
+        wakeJob = scope.launch {
+            // Off the main thread: this goes on for a while, and none of it is the interface's business.
+            val back = withContext(Dispatchers.IO) {
+                withTimeoutOrNull(wakeTiming.giveUpAfterMs) { untilAwake(entry, key) }
+            }
+            if (back == null) {
+                _wake.value = WakeState.NoAnswer(entry)
+            } else {
+                _wake.value = null
+                connect(back)
+            }
+        }
+    }
+
+    /** Asks [entry] to wake until it answers with its [key]; returns where it answered from. */
+    private suspend fun untilAwake(entry: DeviceEntry, key: String): DeviceEntry {
+        while (true) {
+            // Where discovery sees it now, else where it was last: it may come back with another address.
+            val now = devices.value.firstOrNull { it.id == entry.id } ?: entry
+            sendWakeUp(entry.wakeAddresses, WakeOnLan.destinations(localNetworks.ipv4(), now.host))
+            val answer = PairingIntro.fetchPublicKey(
+                now.host, now.port, attempts = 1, timeoutPerAttemptMs = wakeTiming.everyMs.toInt(), prepare = lan::bind,
+            )
+            if (answer != null && Base64.getEncoder().encodeToString(answer) == key) return now
+            // Asking a PC that is off can fail at once instead of timing out.
+            delay(wakeTiming.everyMs / 3)
+        }
+    }
+
+    /** Stop trying to wake the PC, or put away the message that it did not wake. */
+    fun dismissWake() {
+        wakeJob?.cancel()
+        _wake.value = null
+    }
+
     // ── Ending and housekeeping ──────────────────────────────────────
 
     fun disconnect() {
         userDisconnected = true
         _activeId.value = null
         connectJob?.cancel()
+        dismissWake()
         _pairing.value = null
-        wifi.disconnect()
-        bluetooth.disconnect()
+        disconnectTransports()
         nowPlaying.stop()
         clipboard.clearLatest()
+    }
+
+    private fun disconnectTransports() {
+        wifi.disconnect()
+        bluetooth.disconnect()
     }
 
     /** Forget a paired PC. The PC will have to be verified again to reconnect. */
@@ -503,6 +575,7 @@ class ConnectionManager internal constructor(
             store.remove(device.publicKey)
             _paired.value = store.all()
         }
+        if (_wake.value?.entry?.publicKey == device.publicKey) dismissWake()
         val connected = connectionState.value
         if (connected is ConnectionState.Connected && connected.deviceName == device.name) disconnect()
     }

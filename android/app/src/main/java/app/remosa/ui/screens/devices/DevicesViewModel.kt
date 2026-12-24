@@ -8,6 +8,7 @@ import app.remosa.connection.BluetoothAvailability
 import app.remosa.connection.BluetoothDeviceInfo
 import app.remosa.connection.ConnectionManager
 import app.remosa.connection.PairingUiState
+import app.remosa.connection.WakeState
 import app.remosa.core.input.ConnectionState
 import app.remosa.core.trust.DeviceEntry
 import app.remosa.core.wifi.PairingInvite
@@ -27,6 +28,8 @@ data class DevicesUiState(
     val pairing: PairingUiState? = null,
     val bluetoothDevices: List<BluetoothDeviceInfo> = emptyList(),
     val bluetooth: BluetoothAvailability = BluetoothAvailability.UNKNOWN,
+    /** A PC being woken, or that would not wake. */
+    val wake: WakeState? = null,
 ) {
     val paired: List<DeviceEntry> get() = devices.filter { it.paired }
     val nearby: List<DeviceEntry> get() = devices.filterNot { it.paired }
@@ -36,6 +39,12 @@ data class DevicesUiState(
 interface DevicesActions {
     fun connect(entry: DeviceEntry)
     fun forget(entry: DeviceEntry)
+
+    /** Wake a sleeping PC, and connect once it is back. */
+    fun wake(entry: DeviceEntry)
+
+    /** Stop waking it, or put away the message that it did not wake. */
+    fun dismissWake()
     fun refresh()
     fun disconnect()
     fun retry()
@@ -60,6 +69,8 @@ interface DevicesActions {
         val None = object : DevicesActions {
             override fun connect(entry: DeviceEntry) = Unit
             override fun forget(entry: DeviceEntry) = Unit
+            override fun wake(entry: DeviceEntry) = Unit
+            override fun dismissWake() = Unit
             override fun refresh() = Unit
             override fun disconnect() = Unit
             override fun retry() = Unit
@@ -91,9 +102,9 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
     }
 
     val state: StateFlow<DevicesUiState> = combine(
-        connectionPart, manager.bluetoothDevices, manager.bluetoothAvailability,
-    ) { base, bluetoothDevices, availability ->
-        base.copy(bluetoothDevices = bluetoothDevices, bluetooth = availability)
+        connectionPart, manager.bluetoothDevices, manager.bluetoothAvailability, manager.wake,
+    ) { base, bluetoothDevices, availability, wake ->
+        base.copy(bluetoothDevices = bluetoothDevices, bluetooth = availability, wake = wake)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DevicesUiState())
 
     /** Start looking for PCs while the list is on screen. */
@@ -110,6 +121,8 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
         manager.pairedDevices.value.firstOrNull { it.publicKey == entry.publicKey }?.let(manager::forget)
     }
 
+    override fun wake(entry: DeviceEntry) = manager.wake(entry)
+    override fun dismissWake() = manager.dismissWake()
     override fun refresh() = manager.refreshDiscovery()
     override fun disconnect() = manager.disconnect()
     override fun retry() = manager.retry()

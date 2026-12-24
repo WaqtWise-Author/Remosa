@@ -182,14 +182,23 @@ pub mod capabilities {
     pub const CLIPBOARD: u8 = 0x02;
 }
 
+/// The hardware address of a network card.
+pub type MacAddress = [u8; 6];
+
+/// Most network cards a server names in [`HostInfo::wake`].
+pub const MAX_WAKE_ADDRESSES: usize = 4;
+
 /// What a server tells a phone about itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HostInfo {
     pub os: HostOs,
     /// Bitmask of [`capabilities`].
     pub capabilities: u8,
     /// Server version as `(major, minor, patch)`.
     pub version: (u8, u8, u8),
+    /// The network cards a wake-up packet can be addressed to while the computer sleeps, the likeliest first.
+    /// At most [`MAX_WAKE_ADDRESSES`] are sent.
+    pub wake: Vec<MacAddress>,
 }
 
 impl HostInfo {
@@ -539,6 +548,11 @@ impl ServerMessage {
                 buf.put_u8(info.version.0);
                 buf.put_u8(info.version.1);
                 buf.put_u8(info.version.2);
+                let wake = &info.wake[..info.wake.len().min(MAX_WAKE_ADDRESSES)];
+                buf.put_u8(wake.len() as u8);
+                for address in wake {
+                    buf.put_slice(address);
+                }
                 Ok(())
             }
         }
@@ -629,10 +643,18 @@ impl ServerMessage {
                 let os = HostOs::from(buf.get_u8());
                 let capabilities = buf.get_u8();
                 let version = (buf.get_u8(), buf.get_u8(), buf.get_u8());
+                // Earlier servers stop here. A list that was cut short is read as far as it goes.
+                let count = if buf.is_empty() { 0 } else { buf.get_u8() };
+                let wake = buf
+                    .chunks_exact(size_of::<MacAddress>())
+                    .take(usize::from(count).min(MAX_WAKE_ADDRESSES))
+                    .map(|address| address.try_into().expect("chunks are of that size"))
+                    .collect();
                 Ok(Self::HostInfo(HostInfo {
                     os,
                     capabilities,
                     version,
+                    wake,
                 }))
             }
             other => Err(ProtocolError::UnknownMessageType(other)),
@@ -751,27 +773,64 @@ mod tests {
             os: HostOs::Windows,
             capabilities: capabilities::CLIPBOARD,
             version: (2, 1, 7),
+            wake: vec![[0xA0, 1, 2, 3, 4, 5], [0xB0, 6, 7, 8, 9, 10]],
         };
         let mut buf = BytesMut::new();
-        ServerMessage::HostInfo(info).encode(&mut buf).unwrap();
-        // [type][os][caps][major][minor][patch]
-        assert_eq!(&buf[..], &[0x82, 1, 0x02, 2, 1, 7]);
+        ServerMessage::HostInfo(info.clone())
+            .encode(&mut buf)
+            .unwrap();
+        // [type][os][caps][major][minor][patch][number of cards]([card])*
+        assert_eq!(
+            &buf[..],
+            &[0x82, 1, 0x02, 2, 1, 7, 2, 0xA0, 1, 2, 3, 4, 5, 0xB0, 6, 7, 8, 9, 10]
+        );
         assert_eq!(
             ServerMessage::decode(&buf).unwrap(),
-            ServerMessage::HostInfo(info)
+            ServerMessage::HostInfo(info.clone())
         );
         assert!(info.supports(capabilities::CLIPBOARD));
         assert!(!info.supports(capabilities::NOW_PLAYING));
     }
 
     #[test]
+    fn host_info_names_no_more_network_cards_than_fit() {
+        let info = HostInfo {
+            wake: vec![[1; 6]; 9],
+            ..HostInfo::default()
+        };
+        let mut buf = BytesMut::new();
+        ServerMessage::HostInfo(info).encode(&mut buf).unwrap();
+        let ServerMessage::HostInfo(read) = ServerMessage::decode(&buf).unwrap() else {
+            panic!("expected host info");
+        };
+        assert_eq!(read.wake.len(), MAX_WAKE_ADDRESSES);
+    }
+
+    #[test]
+    fn host_info_from_a_server_that_names_no_network_cards_or_is_cut_short() {
+        for (tail, wake) in [
+            (&[][..], vec![]),
+            (&[0], vec![]),
+            (&[2, 1, 2, 3, 4, 5, 6, 7], vec![[1, 2, 3, 4, 5, 6]]),
+        ] {
+            let mut bytes = vec![MSG_TYPE_HOST_INFO, 1, 0, 2, 0, 1];
+            bytes.extend_from_slice(tail);
+            let ServerMessage::HostInfo(info) = ServerMessage::decode(&bytes).unwrap() else {
+                panic!("expected host info");
+            };
+            assert_eq!(info.wake, wake);
+        }
+    }
+
+    #[test]
     fn host_info_tolerates_extra_trailing_fields_from_newer_servers() {
-        let bytes = [MSG_TYPE_HOST_INFO, 1, 0x03, 3, 0, 0, 0xAA, 0xBB, 0xCC];
+        let bytes = [MSG_TYPE_HOST_INFO, 1, 0x03, 3, 0, 0, 0, 0xBB, 0xCC];
         let ServerMessage::HostInfo(info) = ServerMessage::decode(&bytes).unwrap() else {
             panic!("expected host info");
         };
         assert_eq!(info.os, HostOs::Windows);
         assert_eq!(info.version, (3, 0, 0));
+        assert!(info.wake.is_empty());
         assert!(info.supports(capabilities::NOW_PLAYING) && info.supports(capabilities::CLIPBOARD));
     }
 

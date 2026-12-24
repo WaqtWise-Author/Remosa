@@ -2,6 +2,7 @@ package app.remosa.ui.screens
 
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -18,6 +19,7 @@ import app.remosa.R
 import app.remosa.connection.BluetoothAvailability
 import app.remosa.connection.BluetoothDeviceInfo
 import app.remosa.connection.PairingUiState
+import app.remosa.connection.WakeState
 import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.FailureReason
 import app.remosa.platform.Links
@@ -56,6 +58,10 @@ class DevicesScreenTest {
         var opened = 0
         override fun connect(entry: DeviceEntry) { connected += entry }
         override fun forget(entry: DeviceEntry) { forgotten += entry }
+        val woken = mutableListOf<DeviceEntry>()
+        var wakesDismissed = 0
+        override fun wake(entry: DeviceEntry) { woken += entry }
+        override fun dismissWake() { wakesDismissed++ }
         override fun refresh() { refreshes++ }
         override fun disconnect() { disconnects++ }
         override fun retry() { retries++ }
@@ -151,9 +157,44 @@ class DevicesScreenTest {
     }
 
     @Test
-    fun `an offline PC says so`() {
-        show(Fixtures.devicesList)
+    fun `an offline PC says so, in shorter words when it can be woken`() {
+        show(DevicesUiState(devices = listOf(Fixtures.tower, Fixtures.laptop.copy(online = false))))
+        compose.onNodeWithText(string(R.string.devices_status_asleep)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.devices_status_offline)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a sleeping PC can be woken, and only that one`() {
+        show(Fixtures.devicesList)
+        compose.onAllNodesWithText(string(R.string.devices_wake)).assertCountEquals(1)
+        compose.onNodeWithText(string(R.string.devices_wake)).performClick()
+        assertEquals(listOf(Fixtures.tower), actions.woken)
+        assertTrue("the row itself was not tapped", actions.connected.isEmpty())
+    }
+
+    @Test
+    fun `a PC that never said how to wake it offers no such button`() {
+        show(DevicesUiState(devices = listOf(Fixtures.tower.copy(wakeAddresses = emptyList()))))
+        compose.onNodeWithText(string(R.string.devices_wake)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `waking a PC shows that it is under way and can be stopped`() {
+        show(Fixtures.devicesList.copy(wake = WakeState.Waking(Fixtures.tower)))
+        compose.onNodeWithText(string(R.string.devices_status_waking)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.devices_wake_stop)).performClick()
+        assertEquals(1, actions.wakesDismissed)
+    }
+
+    @Test
+    fun `a PC that did not wake says what to check and offers another try`() {
+        show(Fixtures.devicesList.copy(wake = WakeState.NoAnswer(Fixtures.tower)))
+        compose.onNodeWithText(string(R.string.devices_wake_failed_title, Fixtures.tower.name)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.devices_wake_help_2)).assertExists()
+        compose.onNodeWithText(string(R.string.action_retry)).performClick()
+        assertEquals(listOf(Fixtures.tower), actions.woken)
+        compose.onNodeWithText(string(R.string.action_close)).performClick()
+        assertEquals(1, actions.wakesDismissed)
     }
 
     @Test

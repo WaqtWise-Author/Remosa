@@ -1,6 +1,15 @@
-//! Enumeration of the machine's usable IPv4 networks, for discovery.
+//! Enumeration of the machine's usable IPv4 networks, for discovery, and of the network cards that can wake it.
 
+use remosa_protocol::{MacAddress, MAX_WAKE_ADDRESSES};
 use std::net::Ipv4Addr;
+use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR};
+use windows_sys::Win32::NetworkManagement::IpHelper::{
+    GetAdaptersAddresses, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST,
+    GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IF_TYPE_ETHERNET_CSMACD, IF_TYPE_IEEE80211,
+    IP_ADAPTER_ADDRESSES_LH,
+};
+use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+use windows_sys::Win32::Networking::WinSock::AF_INET;
 
 /// One IPv4 address assigned to a local interface, with its subnet's broadcast
 /// address (when it has one).
@@ -68,9 +77,154 @@ pub fn local_ipv4_networks() -> Vec<LocalNetwork> {
     networks
 }
 
+/// A network card, as far as waking the computer through it goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Card {
+    address: MacAddress,
+    wired: bool,
+    /// It leads to a router. Virtual cards (Hyper-V, VirtualBox, VMware) mostly lead nowhere.
+    has_gateway: bool,
+}
+
+/// The network cards a wake-up packet can be addressed to, the likeliest first: the ones in use now, those that lead
+/// to a router before those that do not, and cable before Wi-Fi (few computers can be woken over Wi-Fi).
+///
+/// Failure to list them is an empty list: the phone then just does not offer to wake this computer.
+pub fn wake_addresses() -> Vec<MacAddress> {
+    choose_cards(cards())
+}
+
+fn choose_cards(mut cards: Vec<Card>) -> Vec<MacAddress> {
+    if cards.iter().any(|card| card.has_gateway) {
+        cards.retain(|card| card.has_gateway);
+    }
+    cards.sort_by_key(|card| !card.wired);
+    let mut chosen: Vec<MacAddress> = Vec::new();
+    for card in cards {
+        let usable = card.address != [0; 6] && card.address != [0xFF; 6];
+        if usable && !chosen.contains(&card.address) && chosen.len() < MAX_WAKE_ADDRESSES {
+            chosen.push(card.address);
+        }
+    }
+    chosen
+}
+
+/// The Ethernet and Wi-Fi cards that are connected.
+fn cards() -> Vec<Card> {
+    let flags = GAA_FLAG_INCLUDE_GATEWAYS
+        | GAA_FLAG_SKIP_ANYCAST
+        | GAA_FLAG_SKIP_MULTICAST
+        | GAA_FLAG_SKIP_DNS_SERVER;
+    // Windows' advice is to start with 15 KB. The list can grow between two calls, hence more than one try.
+    let mut size = 16 * 1024u32;
+    for _ in 0..4 {
+        // Of u64, because the entries must be aligned to 8 bytes.
+        let mut buffer = vec![0u64; (size as usize).div_ceil(size_of::<u64>())];
+        let first = buffer.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+        // SAFETY: the buffer is `size` bytes long, aligned for the entries, and outlives the call.
+        let outcome = unsafe {
+            GetAdaptersAddresses(
+                u32::from(AF_INET),
+                flags,
+                std::ptr::null(),
+                first,
+                &mut size,
+            )
+        };
+        match outcome {
+            NO_ERROR => {
+                let mut found = Vec::new();
+                let mut next = first.cast_const();
+                // SAFETY: Windows has filled the buffer with a list whose links point into it and end with null.
+                while let Some(entry) = unsafe { next.as_ref() } {
+                    next = entry.Next;
+                    let wired = entry.IfType == IF_TYPE_ETHERNET_CSMACD;
+                    if (!wired && entry.IfType != IF_TYPE_IEEE80211)
+                        || entry.OperStatus != IfOperStatusUp
+                        || entry.PhysicalAddressLength != 6
+                    {
+                        continue;
+                    }
+                    let mut address = MacAddress::default();
+                    address.copy_from_slice(&entry.PhysicalAddress[..6]);
+                    found.push(Card {
+                        address,
+                        wired,
+                        has_gateway: !entry.FirstGatewayAddress.is_null(),
+                    });
+                }
+                return found;
+            }
+            ERROR_BUFFER_OVERFLOW => {}
+            other => {
+                tracing::debug!("could not list the network cards: error {other}");
+                return Vec::new();
+            }
+        }
+    }
+    Vec::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn card(last: u8, wired: bool, has_gateway: bool) -> Card {
+        Card {
+            address: [2, 0, 0, 0, 0, last],
+            wired,
+            has_gateway,
+        }
+    }
+
+    #[test]
+    fn the_cards_that_lead_to_a_router_are_the_ones_to_wake_cable_first() {
+        let chosen = choose_cards(vec![
+            card(1, true, false),
+            card(2, false, true),
+            card(3, true, true),
+        ]);
+        assert_eq!(chosen, vec![[2, 0, 0, 0, 0, 3], [2, 0, 0, 0, 0, 2]]);
+    }
+
+    #[test]
+    fn a_card_without_a_router_is_better_than_none() {
+        assert_eq!(
+            choose_cards(vec![card(1, true, false)]),
+            vec![[2, 0, 0, 0, 0, 1]]
+        );
+        assert!(choose_cards(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn empty_repeated_and_surplus_cards_are_left_out() {
+        let mut cards = vec![
+            Card {
+                address: [0; 6],
+                wired: true,
+                has_gateway: true,
+            },
+            Card {
+                address: [0xFF; 6],
+                wired: true,
+                has_gateway: true,
+            },
+        ];
+        cards.extend([1, 1, 2, 3, 4, 5, 6].map(|n| card(n, true, true)));
+        let chosen = choose_cards(cards);
+        assert_eq!(
+            chosen.iter().map(|a| a[5]).collect::<Vec<_>>(),
+            vec![1, 2, 3, 4]
+        );
+    }
+
+    #[test]
+    fn this_computers_cards_can_be_listed() {
+        // Which there are depends on where the tests run.
+        let chosen = wake_addresses();
+        assert!(chosen.len() <= MAX_WAKE_ADDRESSES);
+        assert!(chosen.iter().all(|a| *a != [0; 6]), "{chosen:?}");
+    }
 
     fn ip(s: &str) -> Ipv4Addr {
         s.parse().unwrap()

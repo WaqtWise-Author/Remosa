@@ -21,6 +21,8 @@ data class PairedDevice(
     val lastConnectedMs: Long = 0L,
     /** The PC's operating system as last reported (a [app.remosa.core.host.HostOs] name), for the icon. */
     val osName: String? = null,
+    /** The PC's network cards, like `A0:B1:C2:D3:E4:F5`, as last reported: what to wake it by while it sleeps. */
+    val wakeAddresses: List<String> = emptyList(),
 )
 
 /** Where [PairedDevice]s are kept. The production implementation encrypts them at rest. */

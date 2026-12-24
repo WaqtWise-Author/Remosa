@@ -18,6 +18,9 @@ dirs = "7"
 windows-sys = { version = "0.61", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
     "Win32_System_SystemServices",
     "Win32_System_Shutdown",
     "Win32_System_Registry",

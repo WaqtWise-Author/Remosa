@@ -1,5 +1,7 @@
 package app.remosa.core.host
 
+import app.remosa.core.wifi.WakeOnLan
+
 /** Operating system of the PC the phone is controlling. */
 enum class HostOs {
     /** The PC has not said (only a Bluetooth connection so far, or an older server). */
@@ -20,6 +22,8 @@ data class HostInfo(
     val capabilities: HostCapabilities = HostCapabilities(),
     /** Server version such as `"2.1.0"`, or null if the server did not report one. */
     val version: String? = null,
+    /** The PC's network cards, like `A0:B1:C2:D3:E4:F5`: what to wake it by while it sleeps. */
+    val wakeAddresses: List<String> = emptyList(),
 ) {
     companion object {
         /** What to assume until (or unless) the server answers a host-info query. */
@@ -31,7 +35,8 @@ data class HostInfo(
  * Wire format of the host-info exchange (all inside the encrypted transport):
  *
  *  - phone to PC: `[0x12]`
- *  - PC to phone: `[0x82][os: u8][capabilities: u8][major: u8][minor: u8][patch: u8]`
+ *  - PC to phone: `[0x82][os: u8][capabilities: u8][major: u8][minor: u8][patch: u8]`, then
+ *    `[count: u8]{[6 bytes: a network card's address]}`, which older servers leave out
  *
  * Capability bits: `0x01` now-playing, `0x02` clipboard. Trailing bytes a newer
  * server may append are ignored, and an unrecognised OS byte decodes as
@@ -44,6 +49,8 @@ object HostInfoCodec {
     private const val MIN_LENGTH = 6
     private const val CAP_NOW_PLAYING = 0x01
     private const val CAP_CLIPBOARD = 0x02
+    private const val CARD_LENGTH = 6
+    private const val MAX_CARDS = 4
 
     /** Parses a decrypted server message, or null if it is not a valid host-info reply. */
     fun parse(buf: ByteArray, len: Int): HostInfo? {
@@ -61,6 +68,17 @@ object HostInfoCodec {
                 clipboard = caps and CAP_CLIPBOARD != 0,
             ),
             version = version,
+            wakeAddresses = parseCards(buf, len),
         )
+    }
+
+    /** The network cards after the fixed part. A list that was cut short is read as far as it goes. */
+    private fun parseCards(buf: ByteArray, len: Int): List<String> {
+        if (len <= MIN_LENGTH) return emptyList()
+        val start = MIN_LENGTH + 1
+        val count = minOf(buf[MIN_LENGTH].toInt() and 0xFF, MAX_CARDS, (len - start) / CARD_LENGTH)
+        return List(count) { i ->
+            WakeOnLan.formatAddress(buf.copyOfRange(start + i * CARD_LENGTH, start + (i + 1) * CARD_LENGTH))
+        }
     }
 }

@@ -27,6 +27,16 @@
     <string name="devices_status_connected">Connected</string>
     <string name="devices_status_connecting">Connecting…</string>
     <string name="devices_status_offline">Not found on this network</string>
+    <string name="devices_status_asleep">Off or asleep</string>
+    <string name="devices_status_waking">Waking up…</string>
+    <string name="devices_wake">Wake</string>
+    <string name="devices_wake_stop">Stop</string>
+    <string name="devices_wake_failed_title">%1$s did not wake up</string>
+    <string name="devices_wake_failed_body">Its network card has to be allowed to wake it. Check these once on the PC:</string>
+    <string name="devices_wake_help_1">Plug the PC into the router with a cable. Few PCs can be woken over Wi‑Fi.</string>
+    <string name="devices_wake_help_2">In the PC’s BIOS settings, turn on “Wake on LAN” (or “Power on by PCI‑E”).</string>
+    <string name="devices_wake_help_3">In Device Manager, open the network card’s Power Management tab and tick “Allow this device to wake the computer”.</string>
+    <string name="devices_wake_help_4">To wake it after a full shutdown too, turn off “fast startup” in the power options.</string>
     <string name="devices_status_new">New · tap to pair</string>
     <string name="devices_last_used">Last used %1$s</string>
     <string name="devices_connect">Connect</string>

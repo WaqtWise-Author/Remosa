@@ -17,9 +17,14 @@ data class DeviceEntry(
     val lastConnectedMs: Long = 0L,
     /** The PC's operating system if it has been connected to before. */
     val os: HostOs = HostOs.UNKNOWN,
+    /** What to wake it by while it sleeps; see [PairedDevice.wakeAddresses]. */
+    val wakeAddresses: List<String> = emptyList(),
 ) {
     /** A stable identity for list keys and comparisons. */
     val id: String get() = publicKey ?: "$host:$port"
+
+    /** Whether there is a point in trying to wake it: it is not on the network, and it has said how. */
+    val canWake: Boolean get() = paired && !online && wakeAddresses.isNotEmpty()
 }
 
 /** Builds and uses the device list. Pure, so every rule is a plain unit test. */
@@ -46,6 +51,7 @@ object DeviceList {
                 online = seen != null,
                 lastConnectedMs = device.lastConnectedMs,
                 os = device.osName?.let { name -> runCatching { HostOs.valueOf(name) }.getOrNull() } ?: HostOs.UNKNOWN,
+                wakeAddresses = device.wakeAddresses,
             )
         }
 

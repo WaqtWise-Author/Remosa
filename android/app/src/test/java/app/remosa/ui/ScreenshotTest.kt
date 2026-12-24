@@ -29,6 +29,7 @@ import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.FailureReason
 import app.remosa.core.input.KeyboardSession
 import app.remosa.settings.AccentColor
+import app.remosa.connection.WakeState
 import app.remosa.settings.ThemeMode
 import app.remosa.settings.UserPreferences
 import app.remosa.ui.screens.devices.AddDeviceContent
@@ -108,6 +109,10 @@ class ScreenshotTest {
 
     @Test fun devices_list() = shot("devices-list") {
         DevicesScreen(Fixtures.devicesList, DevicesActions.None, onOpenRemote = {}, nowMs = Fixtures.NOW)
+    }
+
+    @Test fun devices_waking() = shot("devices-waking") {
+        DevicesScreen(Fixtures.devicesList.copy(wake = WakeState.Waking(Fixtures.tower)), DevicesActions.None, onOpenRemote = {}, nowMs = Fixtures.NOW)
     }
 
     @Test fun devices_list_dark() = shot("devices-list-dark", dark = true) {

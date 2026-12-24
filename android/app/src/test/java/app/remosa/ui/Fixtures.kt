@@ -23,7 +23,7 @@ object Fixtures {
 
     val desk = DeviceEntry("Desk PC", "192.168.1.20", 27631, "KEY-DESK", paired = true, online = true, lastConnectedMs = NOW - 2 * HOUR, os = HostOs.WINDOWS)
     val laptop = DeviceEntry("Maya’s laptop", "192.168.1.31", 27631, "KEY-LAPTOP", paired = true, online = true, lastConnectedMs = NOW - 3 * DAY, os = HostOs.WINDOWS)
-    val tower = DeviceEntry("Living room tower", "192.168.1.44", 27631, "KEY-TOWER", paired = true, online = false, lastConnectedMs = NOW - 12 * DAY, os = HostOs.WINDOWS)
+    val tower = DeviceEntry("Living room tower", "192.168.1.44", 27631, "KEY-TOWER", paired = true, online = false, lastConnectedMs = NOW - 12 * DAY, os = HostOs.WINDOWS, wakeAddresses = listOf("A0:B1:C2:D3:E4:F5"))
     val guest = DeviceEntry("DESKTOP-9F2K1", "192.168.1.58", 27631, "KEY-GUEST", paired = false, online = true)
 
     /** A real-looking key (32 bytes, base64), so that fingerprints can be worked out from it. */

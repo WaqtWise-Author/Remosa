@@ -15,14 +15,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +48,8 @@ import app.remosa.core.trust.DeviceEntry
 import app.remosa.ui.theme.Spacing
 import app.remosa.ui.theme.RemosaTheme
 
-/** Whether a row's PC is being connected to, or is the one connected. */
-enum class RowState { IDLE, CONNECTING, CONNECTED }
+/** Whether a row's PC is being woken or connected to, or is the one connected. */
+enum class RowState { IDLE, WAKING, CONNECTING, CONNECTED }
 
 /**
  * One PC in the device list: what it is called, whether it is on the network right now,
@@ -59,14 +62,18 @@ fun DeviceRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onForget: (() -> Unit)? = null,
+    onWake: () -> Unit = {},
+    onStopWaking: () -> Unit = {},
     nowMs: Long = System.currentTimeMillis(),
 ) {
     val extended = RemosaTheme.extended
     val statusText = when {
         state == RowState.CONNECTED -> stringResource(R.string.devices_status_connected)
         state == RowState.CONNECTING -> stringResource(R.string.devices_status_connecting)
+        state == RowState.WAKING -> stringResource(R.string.devices_status_waking)
         !entry.paired -> stringResource(R.string.devices_status_new)
         entry.online -> stringResource(R.string.devices_status_online)
+        entry.canWake -> stringResource(R.string.devices_status_asleep)
         else -> stringResource(R.string.devices_status_offline)
     }
     val usedText = if (entry.paired && entry.lastConnectedMs > 0) {
@@ -135,6 +142,10 @@ fun DeviceRow(
 
         when (state) {
             RowState.CONNECTING -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+            RowState.WAKING -> {
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                TextButton(onClick = onStopWaking) { Text(stringResource(R.string.devices_wake_stop)) }
+            }
             RowState.CONNECTED -> Icon(
                 Icons.Rounded.Check,
                 contentDescription = stringResource(R.string.devices_connected_short),
@@ -144,6 +155,11 @@ fun DeviceRow(
             // so that the first step is obvious.
             RowState.IDLE -> if (!entry.paired) {
                 Button(onClick = onClick) { Text(stringResource(R.string.devices_pair)) }
+            } else if (entry.canWake) {
+                FilledTonalButton(onClick = onWake) {
+                    Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.padding(end = Spacing.xs).size(18.dp))
+                    Text(stringResource(R.string.devices_wake))
+                }
             }
         }
 

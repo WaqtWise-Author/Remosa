@@ -116,6 +116,13 @@ Needs a real PC with a PIN: none of this can be seen by the automatic tests. If 
 - [ ] While signed in, start something that asks for an administrator: the phone must **not** be able to press *Yes*.
 - [ ] Uninstalling removes the service (`Get-Service RemosaSignIn` finds nothing), `C:\Program Files\Remosa Sign-in` and the firewall rule.
 
+## Waking the PC
+
+- [ ] Connect once, put the PC to sleep: within a minute the row says **Off or asleep** and has a **Wake** button.
+- [ ] Press it: the PC wakes and the phone connects by itself. With the sign-in service on, the PIN can then be typed.
+- [ ] The same after a full shutdown (if the PC supports it).
+- [ ] Unplug the PC's cable and press **Wake**: after a minute and a half the app says what to check. **Stop** ends it sooner.
+
 ## Updates
 
 Needs two releases to try for real: install an older one, publish a newer one (a pre-release is fine), then:

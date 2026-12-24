@@ -31,6 +31,9 @@ const RECEIVE_BUFFER_BYTES: usize = 1 << 20;
 /// A transport datagram is at least: tag (1) + nonce (8) + AEAD tag (16).
 const MIN_TRANSPORT_PACKET: usize = 1 + 8 + 16;
 
+/// How long the list of network cards is kept before it is read again. Phones ask for it every couple of seconds.
+const WAKE_ADDRESSES_KEPT: Duration = Duration::from_secs(30);
+
 /// Largest clipboard text sent to a phone. Replies travel in one UDP datagram;
 /// anything much past a path MTU is fragmented and routinely dropped on Wi-Fi,
 /// and the phone's receive buffer is only 2 KiB, so a long clipboard used to
@@ -110,6 +113,22 @@ struct Shared {
     clipboard: ClipboardHandle,
     backend_name: &'static str,
     config: ServerConfig,
+    /// The network cards that can wake this computer, and when they were read.
+    wake: std::sync::Mutex<Option<(Instant, Vec<MacAddress>)>>,
+}
+
+impl Shared {
+    fn wake_addresses(&self) -> Vec<MacAddress> {
+        let mut kept = self.wake.lock().unwrap();
+        match &*kept {
+            Some((read, addresses)) if read.elapsed() < WAKE_ADDRESSES_KEPT => addresses.clone(),
+            _ => {
+                let addresses = remosa_platform::netif::wake_addresses();
+                *kept = Some((Instant::now(), addresses.clone()));
+                addresses
+            }
+        }
+    }
 }
 
 pub struct Server {
@@ -260,6 +279,7 @@ impl Server {
             clipboard: ClipboardHandle::spawn(clipboard)?,
             backend_name,
             config,
+            wake: std::sync::Mutex::new(None),
         };
         Ok(Self {
             shared: Arc::new(shared),
@@ -550,20 +570,26 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
             .await;
         }
         ClientMessage::HostInfoQuery => {
-            send_reply(shared, src, &ServerMessage::HostInfo(host_info())).await;
+            send_reply(
+                shared,
+                src,
+                &ServerMessage::HostInfo(host_info(shared.wake_addresses())),
+            )
+            .await;
         }
         other => shared.input.send(other),
     }
 }
 
 /// What this server tells a phone about itself: the OS it runs on, the features
-/// it offers (so the app can hide what is not implemented) and its version.
-pub fn host_info() -> HostInfo {
+/// it offers (so the app can hide what is not implemented), its version, and how to wake it.
+pub fn host_info(wake: Vec<MacAddress>) -> HostInfo {
     HostInfo {
         os: HostOs::Windows,
         // Now-playing metadata is not implemented yet, so it is not advertised.
         capabilities: capabilities::CLIPBOARD,
         version: parse_version(env!("CARGO_PKG_VERSION")),
+        wake,
     }
 }
 
@@ -641,7 +667,8 @@ mod tests {
 
     #[test]
     fn host_info_reports_this_build() {
-        let info = host_info();
+        let info = host_info(vec![[1, 2, 3, 4, 5, 6]]);
+        assert_eq!(info.wake, vec![[1, 2, 3, 4, 5, 6]]);
         assert_eq!(info.os, HostOs::Windows);
         assert!(info.supports(capabilities::CLIPBOARD));
         assert!(

@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import app.remosa.R
 import app.remosa.connection.PairingUiState
+import app.remosa.connection.WakeState
 import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.FailureReason
 import app.remosa.core.trust.DeviceEntry
@@ -220,6 +221,14 @@ fun DevicesScreen(
 
     if (helpOpen) HelpSheet(onDismiss = { helpOpen = false }, onGetDesktop = { platform.openUrl(Links.REPOSITORY) })
 
+    (state.wake as? WakeState.NoAnswer)?.let { failed ->
+        WakeFailedDialog(
+            name = failed.entry.name,
+            onRetry = { actions.wake(failed.entry) },
+            onDismiss = actions::dismissWake,
+        )
+    }
+
     forgetting?.let { entry ->
         AlertDialog(
             onDismissRequest = { forgetting = null },
@@ -236,6 +245,29 @@ fun DevicesScreen(
 }
 
 private const val PULL_INDICATOR_MS = 1_200L
+
+/** Nothing tells the phone why a PC did not wake, so this lists what has to be set up for it. */
+@Composable
+private fun WakeFailedDialog(name: String, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.devices_wake_failed_title, name)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                Text(stringResource(R.string.devices_wake_failed_body))
+                StepRow(1, stringResource(R.string.devices_wake_help_1))
+                StepRow(2, stringResource(R.string.devices_wake_help_2))
+                StepRow(3, stringResource(R.string.devices_wake_help_3))
+                StepRow(4, stringResource(R.string.devices_wake_help_4))
+            }
+        },
+        confirmButton = { TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
+    )
+}
 
 @Composable
 private fun RefreshButton(searching: Boolean, onClick: () -> Unit) {
@@ -275,7 +307,9 @@ private fun DeviceList(
 ) {
     val connection = state.connection
     val rowStateOf: (DeviceEntry) -> RowState = { entry ->
-        if (entry.id != state.activeId) {
+        if (state.wake is WakeState.Waking && state.wake.entry.id == entry.id) {
+            RowState.WAKING
+        } else if (entry.id != state.activeId) {
             RowState.IDLE
         } else {
             when (connection) {
@@ -315,7 +349,15 @@ private fun DeviceList(
             if (state.paired.isNotEmpty()) {
                 item(key = "header-paired") { SectionHeader(stringResource(R.string.devices_section_yours)) }
                 items(state.paired, key = { "paired-" + it.id }) { entry ->
-                    DeviceRow(entry, rowStateOf(entry), onClick = { actions.connect(entry) }, onForget = { onForget(entry) }, nowMs = nowMs)
+                    DeviceRow(
+                        entry,
+                        rowStateOf(entry),
+                        onClick = { actions.connect(entry) },
+                        onForget = { onForget(entry) },
+                        onWake = { actions.wake(entry) },
+                        onStopWaking = actions::dismissWake,
+                        nowMs = nowMs,
+                    )
                 }
             }
             if (state.nearby.isNotEmpty()) {

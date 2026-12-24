@@ -1,6 +1,7 @@
 package app.remosa.connection
 
 import app.remosa.core.input.FailureReason
+import app.remosa.core.trust.DeviceEntry
 import app.remosa.core.trust.PairedDevice
 
 /** A PC the phone is about to connect to, with the key it presented. */
@@ -51,6 +52,17 @@ sealed interface PairingUiState {
         /** What the phone's own network says about a PC that could not be reached. */
         val hint: app.remosa.core.wifi.NetworkHint = app.remosa.core.wifi.NetworkHint.Unknown,
     ) : PairingUiState
+}
+
+/** Where waking a sleeping PC stands. */
+sealed interface WakeState {
+    val entry: DeviceEntry
+
+    /** Asking its network card to switch it on, over and over, and listening for it to come back. */
+    data class Waking(override val entry: DeviceEntry) : WakeState
+
+    /** It did not come back. */
+    data class NoAnswer(override val entry: DeviceEntry) : WakeState
 }
 
 /** A phone or PC already paired in Android's Bluetooth settings. */

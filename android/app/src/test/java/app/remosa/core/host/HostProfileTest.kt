@@ -91,8 +91,19 @@ class HostProfileTest {
     }
 
     @Test
+    fun `the network cards to wake the PC by are read as far as they go`() {
+        fun cards(vararg tail: Int) = (reply(1, 0) + ByteArray(tail.size) { tail[it].toByte() }).let { HostInfoCodec.parse(it, it.size)!!.wakeAddresses }
+        assertEquals(emptyList<String>(), cards())
+        assertEquals(emptyList<String>(), cards(0))
+        assertEquals(listOf("A0:01:02:03:04:F5"), cards(1, 0xA0, 1, 2, 3, 4, 0xF5))
+        assertEquals("cut short", listOf("01:02:03:04:05:06"), cards(2, 1, 2, 3, 4, 5, 6, 7, 8))
+        assertEquals("what follows is not a card", listOf("01:02:03:04:05:06"), cards(1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))
+        assertEquals("no more than four", 4, cards(200, *IntArray(60) { 7 }).size)
+    }
+
+    @Test
     fun `trailing fields from a newer server are ignored`() {
-        val longer = reply(1, 0x03) + byteArrayOf(9, 9, 9)
+        val longer = reply(1, 0x03) + byteArrayOf(0, 9, 9)
         val info = HostInfoCodec.parse(longer, longer.size)!!
         assertEquals(HostOs.WINDOWS, info.os)
         assertEquals("2.1.7", info.version)

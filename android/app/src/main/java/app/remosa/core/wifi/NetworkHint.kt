@@ -73,7 +73,7 @@ sealed interface NetworkHint {
         }
 
         /** "192.168.0.109" as a number, or null for a name, an IPv6 address or anything else. */
-        private fun ipv4OrNull(text: String): Int? {
+        internal fun ipv4OrNull(text: String): Int? {
             val parts = text.split('.')
             if (parts.size != 4) return null
             var result = 0
