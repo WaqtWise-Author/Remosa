@@ -1,5 +1,5 @@
 # Checks the dependencies of the desktop programs: known vulnerabilities, licenses that the project can ship under
-# its own MIT license, and where crates come from. CI runs it on every change to the dependencies, and weekly, since
+# its own MIT license, and where crates come from. The Dependencies workflow runs it, by hand, since
 # a new advisory can appear for a dependency that has not changed.
 #
 # The program is built for Windows only, so only what a Windows build uses is judged (scripts/check-dependencies.sh):

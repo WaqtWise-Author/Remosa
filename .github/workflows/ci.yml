@@ -1,11 +1,7 @@
 name: CI
 
+# Run by hand only (Actions, CI, Run workflow), so that a push spends nothing: builds and tests everything.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  # Run by hand (Actions, CI, Run workflow): builds and tests everything, whatever has changed.
   workflow_dispatch:
 
 concurrency:
@@ -14,16 +10,13 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
-  changes:
-    name: Detect Changed Paths
+  version:
+    name: Version
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.android == 'true' }}
-      rust: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust == 'true' }}
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,28 +25,9 @@ jobs:
       - name: The version to package as
         id: version
         run: echo "version=$(sed -nE 's/^version = "([^"]+)".*/\1/p' Cargo.toml | head -n 1)-rc.0" >> "$GITHUB_OUTPUT"
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        if: github.event_name != 'workflow_dispatch'
-        with:
-          filters: |
-            android:
-              - 'android/**'
-              - 'crates/remosa-protocol/**'
-              - '.github/workflows/**'
-            rust:
-              - 'crates/**'
-              - 'Cargo.toml'
-              - 'Cargo.lock'
-              - 'rust-toolchain.toml'
-              - '.cargo/**'
-              - 'packaging/**'
-              - '.github/workflows/**'
 
   android:
     name: Android Build & Test
-    needs: changes
-    if: ${{ needs.changes.outputs.android == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -77,8 +51,6 @@ jobs:
 
   rust:
     name: Rust Workspace (Windows)
-    needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -99,7 +71,7 @@ jobs:
 
       # A release builds the apps with their whole version in the environment (2.0.0-alpha.4, not only 2.0.0), and
       # runs the tests that way before it builds. Run them that way here too, so that a test which only holds for
-      # the plain version fails in a pull request and not on the day of a release.
+      # the plain version fails here and not on the day of a release.
       - name: Run Cargo Tests as a release does
         env:
           REMOSA_RELEASE_VERSION: 2.0.0-alpha.99
@@ -109,10 +81,9 @@ jobs:
   # tag on it. (It builds the apps in release mode, so it is the one place that does.)
   package:
     name: Package
-    needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.android == 'true' }}
+    needs: version
     uses: ./.github/workflows/package.yml
     with:
-      version: ${{ needs.changes.outputs.version }}
+      version: ${{ needs.version.outputs.version }}
     # Only so that the APK can be signed with your own key when there is one (see "Sign the APK for trying" there).
     secrets: inherit

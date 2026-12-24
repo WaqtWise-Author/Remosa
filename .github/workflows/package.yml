@@ -1,9 +1,9 @@
 name: Package
 
 # Builds everything a release ships (the phone app, the Windows program and its installer) and tries the installer:
-# installed, looked at and removed, the way a person would. It runs on every change
-# to the code (from CI) and for every release (from Release), so that the release is the same build with a tag on it,
-# and a mistake in packaging shows up in a pull request and not on the day of a release.
+# installed, looked at and removed, the way a person would. It runs from CI
+# and for every release (from Release), so that the release is the same build with a tag on it,
+# and a mistake in packaging shows up before the day of a release.
 
 on:
   workflow_call:
@@ -146,7 +146,7 @@ jobs:
         with:
           name: release-android
           path: dist/*.apk
-          retention-days: 7
+          retention-days: 3
 
   windows:
     name: Windows program and installer
@@ -333,4 +333,4 @@ jobs:
           path: |
             dist/*.exe
             dist/*.zip
-          retention-days: 7
+          retention-days: 3

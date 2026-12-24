@@ -59,11 +59,11 @@ jobs:
           SHA="$(git rev-parse HEAD)"
           PASSED="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --commit "$SHA" --status success --json databaseId --jq length)"
           if [ "$PASSED" = 0 ]; then
-            echo "::error::CI has not passed on commit ${SHA:0:7}. Push it to main, wait for CI, then tag."
+            echo "::error::CI has not passed on commit ${SHA:0:7}. Push it to main, run CI by hand, wait for it, then tag."
             exit 1
           fi
 
-  # Everything the release ships, built and tried exactly as CI builds and tries it for every change.
+  # Everything the release ships, built and tried exactly as CI builds and tries it.
   package:
     name: Package
     needs: check

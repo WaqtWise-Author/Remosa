@@ -1,29 +1,9 @@
 name: Dependencies
 
 # Known vulnerabilities (RustSec), licenses the project cannot ship, and unexpected sources, for the desktop
-# programs' dependencies. Runs when they change, and every week, because an advisory can be published for a
-# dependency that has not changed.
+# programs' dependencies. Run it by hand when they change, and now and then, because an advisory can be published for
+# a dependency that has not changed.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'Cargo.lock'
-      - 'Cargo.toml'
-      - 'crates/*/Cargo.toml'
-      - 'deny.toml'
-      - 'scripts/check-dependencies.sh'
-      - '.github/workflows/dependencies.yml'
-  pull_request:
-    branches: [main]
-    paths:
-      - 'Cargo.lock'
-      - 'Cargo.toml'
-      - 'crates/*/Cargo.toml'
-      - 'deny.toml'
-      - 'scripts/check-dependencies.sh'
-      - '.github/workflows/dependencies.yml'
-  schedule:
-    - cron: '17 5 * * 1'
   workflow_dispatch:
 
 concurrency:
