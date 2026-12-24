@@ -137,7 +137,7 @@ Needs a real PC with a PIN: none of this can be seen by the automatic tests. If 
 
 ## Updates
 
-Needs two releases to try for real: install an older one, publish a newer one (a pre-release is fine), then:
+Needs two releases to try for real: install an older one, publish a newer one (**Actions → Release**), then:
 
 - [ ] The tray menu's last-but-two item reads **Check for updates…**; after the check it reads **Update to X…** and the page has the notice with **Install and restart**. Pressing it shows *Downloading…* with a bar, then *Installing…*; Remosa disappears from the tray and comes back by itself, quietly, with no page, as the new version (the page footer says so). *Start at login* is as it was (try it on and off). No administrator prompt, and the download in `%APPDATA%\Remosa\updates\download` is not a problem to leave.
 - [ ] **Android, from a downloaded APK:** *Settings → About* shows **Update available** and the Settings tab a dot. *Download and install* first sends you to Android's *Install unknown apps* page for Remosa; allow it, come back, tap again: the progress bar runs, Android asks to confirm (or, on Android 12 and later, may not), and the new version opens. Try with the network off (the message says it cannot reach GitHub).

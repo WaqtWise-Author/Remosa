@@ -2,7 +2,7 @@
 
 All notable changes are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com), and the project uses [Semantic Versioning](https://semver.org). The Android app, the desktop app and server and the git tag share one version number.
 
-## [Unreleased]
+## [2.1.0] - 2026-12-24
 
 ### Added
 
@@ -15,7 +15,8 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 - **Beckon is now Remosa, a program of its own.** It has its own name, icon, Android application id (`app.remosa`), installer id, folders, service, UDP port (27631), pairing link (`remosa://`) and discovery messages, so it can be installed next to Beckon and neither gets in the way of the other. Nothing is carried over from Beckon: pair the phone again. What is said below about earlier versions is about Beckon.
 - The website, store listings, package manager manifests and public documents are gone: this version is for private use.
 - **This version is for Windows PCs and Android phones only.** The Linux and macOS programs, their packages and installers, and the parts of the phone app that adapted to them are gone. The phone app shows the keys and shortcuts of Windows, and no longer asks which system a PC runs.
-- The apps look for updates in the GitHub repository whose workflow built them.
+- The apps look for updates in the GitHub repository whose workflow built them, and trust Remosa's own release key instead of Beckon's.
+- **A release is one button** (**Actions → Release → Run workflow**): it builds and tests everything once, signs the checksums with the release key (the repository's secret `REMOSA_RELEASE_KEY`), tags and publishes. The key is therefore kept on GitHub now, so whoever can run workflows in the repository can publish an update.
 - CI can be started by hand (**Actions → CI → Run workflow**), and the APK it makes is signed, so that a phone can install it.
 - Updated the `tao` library (RUSTSEC-2026-0717).
 

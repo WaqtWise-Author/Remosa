@@ -52,4 +52,4 @@ cargo update --workspace --offline > /dev/null 2>&1 || cargo update --workspace 
 echo "Version is now $version in:"
 git --no-pager diff --stat -- Cargo.toml Cargo.lock android/app/build.gradle.kts CHANGELOG.md
 echo
-echo "Next: fill in the changelog section, commit, then run scripts/release.sh $version"
+echo "Next: fill in the changelog section, commit and push, then on GitHub: Actions, Release, Run workflow"

@@ -1,9 +1,7 @@
 name: Package
 
 # Builds everything a release ships (the phone app, the Windows program and its installer) and tries the installer:
-# installed, looked at and removed, the way a person would. It runs from CI
-# and for every release (from Release), so that the release is the same build with a tag on it,
-# and a mistake in packaging shows up before the day of a release.
+# installed, looked at and removed, the way a person would. It runs from CI, which a release runs too.
 
 on:
   workflow_call:
@@ -11,11 +9,6 @@ on:
       version:
         description: 'The whole version the apps are told they are, such as 2.0.0-alpha.4'
         required: true
-        type: string
-      ref:
-        description: 'What to build (a tag, say); the calling workflow''s own commit when empty'
-        required: false
-        default: ''
         type: string
       signed:
         description: 'Sign the Android app with the release key (a release does; a pull request cannot)'
@@ -45,8 +38,6 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -146,7 +137,7 @@ jobs:
         with:
           name: release-android
           path: dist/*.apk
-          retention-days: 3
+          retention-days: 7
 
   windows:
     name: Windows program and installer
@@ -162,8 +153,6 @@ jobs:
       signed: ${{ steps.signed.outputs.signed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
@@ -333,4 +322,4 @@ jobs:
           path: |
             dist/*.exe
             dist/*.zip
-          retention-days: 3
+          retention-days: 7

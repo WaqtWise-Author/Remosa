@@ -1,9 +1,12 @@
 //! The signature that vouches for a release's `SHA256SUMS`.
 //!
 //! A checksum list kept on GitHub next to the files it vouches for proves only that the two match, not that
-//! Remosa's author published them: whoever can change one can change the other. So the author signs the list
-//! with a key that is not on GitHub (see `scripts/new-release-key.sh`), the program carries the matching public key,
-//! and nothing is installed from a list that key did not sign.
+//! Remosa's own release published them: whoever can change one can change the other. So the Release workflow signs the
+//! list with a key (see `scripts/new-release-key.sh`), the program carries the matching public key, and nothing is
+//! installed from a list that key did not sign.
+//!
+//! The key is a secret of the repository, for the sake of releasing with one button. A file that is swapped on the
+//! release page is therefore refused, but whoever can run workflows in the repository can sign.
 //!
 //! The signature is a [minisign](https://jedisct1.github.io/minisign/) one, in its plain (not pre-hashed) form,
 //! `minisign -S -l`: Ed25519 over the bytes of `SHA256SUMS`. That is the form that `minisign -V`, OpenSSL 3 and

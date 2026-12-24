@@ -1,82 +1,62 @@
 name: Release
 
+# Publishes the version that the code says it is: Actions, Release, Run workflow. It builds and tests everything (CI),
+# signs the list of checksums, tags the commit and publishes, and Remosa on the PC and on the phone then offers it.
+# Before that: scripts/bump-version.sh, and write the changelog.
 on:
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+*'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Existing tag to release (e.g. v2.0.0)'
-        required: true
-        type: string
-
-env:
-  TAG: ${{ inputs.tag || github.ref_name }}
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  # Stops before anything is built if the tag does not match the code, or CI has
-  # not passed on this commit: a release is a build that has already been tried, with a tag on it.
+  # Stops before anything is built if there is nothing sensible to release.
   check:
-    name: Check the tag
+    name: Check the version
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.tag || github.ref }}
 
-      - name: Compare the tag with the app and server versions
+      - name: Compare the versions, the changelog and what is out already
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${TAG#v}"
-          BASE="${VERSION%%-*}"   # a pre-release tag such as v2.1.0-rc1 releases 2.1.0
           APP=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' android/app/build.gradle.kts | head -n 1)
-          SERVER=$(sed -nE 's/^version = "([^"]+)".*/\1/p' Cargo.toml | head -n 1)
-          echo "Tag $TAG is version $BASE; Android app $APP; desktop server $SERVER"
-          if [ "$BASE" != "$APP" ] || [ "$BASE" != "$SERVER" ]; then
-            echo "::error::Tag $TAG is version $BASE, but the Android app is $APP and the desktop server is $SERVER. Make them match, then tag again."
+          VERSION=$(sed -nE 's/^version = "([^"]+)".*/\1/p' Cargo.toml | head -n 1)
+          if [ -z "$VERSION" ] || [ "$VERSION" != "$APP" ]; then
+            echo "::error::The PC program is version '$VERSION' and the Android app '$APP'. Run scripts/bump-version.sh to make them the same."
+            exit 1
+          fi
+          if ! grep -qF "## [$VERSION]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION."
+            exit 1
+          fi
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::Version $VERSION is out already. Give the new one a higher number with scripts/bump-version.sh."
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Check that CI passed on this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          SHA="$(git rev-parse HEAD)"
-          PASSED="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --commit "$SHA" --status success --json databaseId --jq length)"
-          if [ "$PASSED" = 0 ]; then
-            echo "::error::CI has not passed on commit ${SHA:0:7}. Push it to main, run CI by hand, wait for it, then tag."
-            exit 1
-          fi
-
-  # Everything the release ships, built and tried exactly as CI builds and tries it.
-  package:
-    name: Package
+  build:
+    name: Build and test
     needs: check
-    uses: ./.github/workflows/package.yml
+    uses: ./.github/workflows/ci.yml
     with:
       version: ${{ needs.check.outputs.version }}
-      ref: ${{ inputs.tag || github.ref }}
       signed: true
     secrets: inherit
 
   publish:
     name: Publish the release
-    needs: package
+    needs: [check, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -84,16 +64,21 @@ jobs:
       # For the build-provenance attestation of every file.
       id-token: write
       attestations: write
+    env:
+      TAG: v${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-
-      - name: Record Commit SHA
-        id: meta
+      # First, so that nothing is published by halves. What was built is kept for a week: once the secret is there,
+      # "Re-run failed jobs" publishes it without building again.
+      - name: Check that there is a key to sign with
+        env:
+          KEY: ${{ secrets.REMOSA_RELEASE_KEY }}
         run: |
-          COMMIT_SHA=$(git rev-parse HEAD)
-          echo "commit_sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
+          if [ -z "$KEY" ]; then
+            echo "::error::The files are built (see Artifacts), but not published: the secret REMOSA_RELEASE_KEY is missing, and Remosa installs only what it signed. Add it in Settings, Secrets and variables, Actions, and then choose Re-run failed jobs here."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Only the finished files: the signing steps leave temporary artifacts of their own, which must not be published.
       - name: Download all artifacts
@@ -131,6 +116,19 @@ jobs:
           echo "Generated SHA256SUMS:"
           cat SHA256SUMS
 
+      # The apps carry the public half of this key, and the PC program installs nothing that it did not sign. The check
+      # is made with that public half: a signature by some other key is found out here, not on the PC.
+      - name: Sign the checksums
+        env:
+          KEY: ${{ secrets.REMOSA_RELEASE_KEY }}
+        run: |
+          sudo apt-get install -y --no-install-recommends minisign > /dev/null
+          trap 'rm -f "$RUNNER_TEMP/release.key"' EXIT
+          (umask 077 && printf '%s\n' "$KEY" | tr -d '\r' > "$RUNNER_TEMP/release.key")
+          # The plain form of a minisign signature (-l), which is what the program checks.
+          minisign -S -l -s "$RUNNER_TEMP/release.key" -m release-assets/SHA256SUMS -x release-assets/SHA256SUMS.minisig -t "remosa $TAG" < /dev/null
+          minisign -V -p crates/remosa-update/release-key.pub -m release-assets/SHA256SUMS -x release-assets/SHA256SUMS.minisig
+
       # A signed statement, kept by GitHub, of which workflow run built each file from which commit:
       #   gh attestation verify <file> --repo <owner>/<repo>
       # GitHub offers it for public repositories only (or a paid plan), so a private one goes without.
@@ -140,22 +138,17 @@ jobs:
         with:
           subject-checksums: release-assets/SHA256SUMS
 
-      # The release text is the changelog section for this version, followed by GitHub's own list
-      # of what changed.
+      # The release text is the changelog section for this version, and what to download.
       - name: Write the release notes
         env:
-          WINDOWS_SIGNED: ${{ needs.package.outputs.windows_signed }}
+          WINDOWS_SIGNED: ${{ needs.build.outputs.windows_signed }}
         run: |
           VERSION="${TAG#v}"
-          VERSION="${VERSION%%-*}"
           awk -v v="$VERSION" '
             index($0, "## [" v "]") == 1 { found = 1; next }
             found && /^## \[/ { exit }
             found { print }
           ' CHANGELOG.md > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "::warning::CHANGELOG.md has no section for $VERSION, so the release text is only what GitHub generates."
-          fi
           {
             cat <<'EOF'
 
@@ -181,10 +174,7 @@ jobs:
 
           ### Check what you downloaded
 
-          Every file is listed in `SHA256SUMS`.
-
-          `SHA256SUMS` is itself signed with Remosa's release key, which is kept off GitHub, so that nobody who can
-          change a file on this page can change its checksum to match. To check that with
+          Every file is listed in `SHA256SUMS`, which is signed with Remosa's release key. To check that with
           [minisign](https://jedisct1.github.io/minisign/):
 
           ```
@@ -193,17 +183,12 @@ jobs:
             echo '```'
           } >> release-notes.md
 
-      - name: Create or Update GitHub Release
+      # Makes the tag as well.
+      - name: Publish
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ env.TAG }}
-          target_commitish: ${{ steps.meta.outputs.commit_sha }}
+          target_commitish: ${{ github.sha }}
           name: Remosa ${{ env.TAG }}
           body_path: release-notes.md
-          generate_release_notes: true
-          prerelease: ${{ contains(env.TAG, '-') }}
-          # A draft: nobody can download it and no copy of Remosa can see it. It becomes the release when its
-          # SHA256SUMS is signed with the release key, which is not on GitHub: scripts/release.sh does that on the
-          # owner's computer (scripts/sign-release.sh), and publishes it.
-          draft: true
           files: release-assets/*

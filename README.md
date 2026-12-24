@@ -8,11 +8,21 @@ It is used under the MIT license, whose text and copyright notice stay in [LICEN
 
 ## البناء على GitHub
 
-1. ارفع الملفات على الريبو.
-2. افتح **Actions → CI → Run workflow**.
-3. لما يخلص، نزّل من صفحة التشغيل (تحت، في **Artifacts**):
-   - `release-windows`: فيه المُثبّت `remosa-...-setup.exe`.
-   - `release-android`: فيه ملف الـ APK.
+| عايز إيه | افتح |
+| :--- | :--- |
+| نسخة تجربة من غير نشر | **Actions → CI → Run workflow** |
+| نسخة جديدة توصل للبرنامجين كتحديث | **Actions → Release → Run workflow** |
+
+الملفات بتبقى تحت في صفحة التشغيل، في **Artifacts**، لمدة أسبوع: `release-windows` فيه المُثبّت، و`release-android` فيه الـ APK.
+
+### نشر نسخة جديدة
+
+1. ارفع رقم النسخة بـ `scripts/bump-version.sh 2.2.0`، واكتب التغييرات في `CHANGELOG.md`، وارفع على `main`.
+2. شغّل **Release**. بيبني ويختبر ويوقّع وينشر لوحده، وبعدها زرار البحث عن التحديثات في الويندوز والأندرويد بيلاقي النسخة.
+
+محتاج سر اسمه `REMOSA_RELEASE_KEY` في **Settings → Secrets and variables → Actions**، قيمته ملف مفتاح الإصدارات. برنامج الويندوز مش بيسطّب أي تحديث مش متوقّع بالمفتاح ده. اللي معاه المفتاح، أو يقدر يشغّل الـ workflows في الريبو، يقدر ينشر تحديث، فأمّن حساب GitHub بالتحقق بخطوتين.
+
+الريبو لازم يفضل Public عشان البرنامجين يقدروا يشوفوا الإصدارات.
 
 ### مفتاح توقيع الأندرويد
 

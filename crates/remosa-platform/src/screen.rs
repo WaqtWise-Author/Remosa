@@ -103,7 +103,10 @@ mod tests {
         for monitor in screen.monitors() {
             let mut pixels = Vec::new();
             for _ in 0..2 {
-                if screen.read(monitor, &mut pixels).is_ok() {
+                let start = std::time::Instant::now();
+                let read = screen.read(monitor, &mut pixels);
+                println!("{monitor:?}: {read:?} in {:?}", start.elapsed());
+                if read.is_ok() {
                     assert_eq!(pixels.len() as i32, monitor.width * monitor.height * 4);
                 }
             }

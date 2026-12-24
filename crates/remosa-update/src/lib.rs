@@ -5,7 +5,7 @@
 //! one release's file; all of it from `github.com`. It sends no identifier of the person or the computer; like any
 //! request it shows the address it comes from and the program's name and version. Nothing it downloads is used
 //! before its SHA-256 matches the `SHA256SUMS` published with the release, and that list is believed only if it
-//! carries a signature by Remosa's release key (see [`signature`]), which is not kept on GitHub.
+//! carries a signature by Remosa's release key (see [`signature`]).
 
 pub mod apply;
 pub mod fetch;

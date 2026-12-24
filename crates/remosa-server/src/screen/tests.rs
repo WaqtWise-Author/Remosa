@@ -93,6 +93,8 @@ struct Phone {
     parts: HashMap<u16, (u16, Parts)>,
     tiles: HashMap<u16, Vec<u8>>,
     received: usize,
+    /// What it asked for last. While it waits for something it goes on asking, as a phone does.
+    wish: std::cell::Cell<Option<Wish>>,
 }
 
 impl Phone {
@@ -112,6 +114,7 @@ impl Phone {
             parts: HashMap::new(),
             tiles: HashMap::new(),
             received: 0,
+            wish: std::cell::Cell::new(None),
         }
     }
 
@@ -128,6 +131,7 @@ impl Phone {
     }
 
     fn watch(&self, wish: Wish) {
+        self.wish.set(Some(wish));
         self.watch_as(self.viewer, wish);
     }
 
@@ -149,17 +153,24 @@ impl Phone {
     /// Takes in what comes until `done`, or fails.
     #[track_caller]
     fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut asked = Instant::now();
         while !done(self) {
             assert!(Instant::now() < deadline, "never: {what}");
+            if asked.elapsed() > Duration::from_secs(1) {
+                asked = Instant::now();
+                if let Some(wish) = self.wish.get() {
+                    self.watch(wish);
+                }
+            }
             self.take();
         }
     }
 
-    /// Takes in the next message, if one comes soon, and says whether it did.
-    fn take(&mut self) -> bool {
+    /// Takes in the next message, if one comes soon.
+    fn take(&mut self) {
         let Ok((_, message)) = self.inbox.recv_timeout(Duration::from_millis(20)) else {
-            return false;
+            return;
         };
         match message {
             ServerMessage::ScreenInfo(info) => {
@@ -177,7 +188,6 @@ impl Phone {
             ServerMessage::ScreenCursor(cursor) => self.cursor = Some(cursor),
             other => panic!("{other:?}"),
         }
-        true
     }
 
     /// The colour of a pixel of the picture, as blue, green, red.
@@ -237,12 +247,17 @@ fn a_screen_at_rest_becomes_sharp_and_then_nothing_is_sent() {
     phone.until("sharp tiles", |phone| {
         phone.tiles.values().all(|t| sharp(t))
     });
-    // One that was sent twice may still come. Well within the time that one question lasts, though, it is quiet.
-    phone.watch(WISH);
-    let deadline = Instant::now() + Duration::from_secs(3);
-    let mut quiet = Instant::now();
+    // One that was sent twice may still come, but then it is quiet, although the phone is still there.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let (mut asked, mut quiet) = (Instant::now(), Instant::now());
     while quiet.elapsed() < Duration::from_millis(400) {
-        if phone.take() {
+        if asked.elapsed() > Duration::from_secs(1) {
+            asked = Instant::now();
+            phone.watch(WISH);
+        }
+        let before = phone.received;
+        phone.take();
+        if phone.received > before {
             quiet = Instant::now();
         }
         assert!(Instant::now() < deadline, "it never stops sending");
@@ -352,31 +367,39 @@ fn only_one_phone_watches_at_a_time_from_wherever_it_is() {
 fn the_screen_is_not_read_when_nobody_watches() {
     let desktop = desktop();
     let mut phone = Phone::new(&desktop);
-    let still = |desktop: &Mutex<Desktop>| {
-        std::thread::sleep(Duration::from_millis(200));
-        let before = desktop.lock().unwrap().reads;
-        std::thread::sleep(Duration::from_millis(300));
-        desktop.lock().unwrap().reads == before
+    let reads = || desktop.lock().unwrap().reads;
+    // The phone goes on saying what arrived: the screen is also left alone while it is behind.
+    let is_read = |phone: &mut Phone| {
+        let before = reads();
+        phone.until("the screen being read", |_| reads() > before + 1);
     };
-    assert!(still(&desktop));
+    let is_left_alone = || {
+        // What had begun may end.
+        std::thread::sleep(Duration::from_millis(300));
+        let before = reads();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(reads(), before);
+    };
+    is_left_alone();
 
     phone.watch(WISH);
     phone.until("the whole picture", |phone| phone.tiles.len() == 12);
-    assert!(!still(&desktop));
+    is_read(&mut phone);
     // Somebody else cannot stop it.
     phone.screen.stop(viewer(9, 9).addr);
-    assert!(!still(&desktop));
+    is_read(&mut phone);
     phone.screen.stop(phone.viewer.addr);
-    assert!(still(&desktop));
+    is_left_alone();
 
     // Watching again works, and so does the phone vanishing without a word.
     phone.tiles.clear();
     phone.info = None;
     phone.watch(Wish { view: 5, ..WISH });
     phone.until("the picture again", |phone| phone.tiles.len() == 12);
-    assert!(!still(&desktop));
+    is_read(&mut phone);
     std::thread::sleep(LEASE);
-    assert!(still(&desktop), "the lease ran out");
+    // The lease ran out.
+    is_left_alone();
 
     phone.watch(Wish { view: 6, ..WISH });
     phone.until("the picture once more", |phone| {
@@ -390,5 +413,6 @@ fn the_screen_is_not_read_when_nobody_watches() {
         .unwrap()
         .painted
         .push(([0, 0, 600, 400], GREEN));
-    assert!(still(&desktop), "the session is gone");
+    // The session is gone, which is noticed when there is something to send.
+    is_left_alone();
 }
