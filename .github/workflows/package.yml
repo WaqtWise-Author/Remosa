@@ -84,12 +84,12 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.KEY_ALIAS || 'remosa' }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
-        run: ./gradlew assembleRelease -x lint --no-daemon --stacktrace
+        run: ../scripts/gradle-with-retries.sh assembleRelease -x lint --no-daemon --stacktrace
 
       - name: Build the release APK (unsigned)
         if: ${{ !inputs.signed }}
         working-directory: android
-        run: ./gradlew assembleRelease -x lint --no-daemon --stacktrace
+        run: ../scripts/gradle-with-retries.sh assembleRelease -x lint --no-daemon --stacktrace
 
       - name: Stage APK for release
         run: |
