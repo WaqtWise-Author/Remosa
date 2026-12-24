@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The status bar icon: the R with its pointer, in white as the system requires. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.04,20.07L4.04,3.76Q4.04,3.03 4.55,2.52Q5.07,2 5.8,2L12.21,2Q14.94,2 16.88,3.93Q18.81,5.86 18.81,8.6Q18.81,11.29 16.93,13.21L14.08,11.04Q14.24,10.92 14.39,10.77Q15.29,9.87 15.29,8.6Q15.29,7.32 14.39,6.42Q13.49,5.52 12.21,5.52L7.56,5.52L7.56,11.68L10.75,11.68L10.75,15.19L7.56,15.19L7.56,20.07Q7.56,20.8 7.04,21.31Q6.53,21.83 5.8,21.83Q5.07,21.83 4.55,21.31Q4.04,20.8 4.04,20.07Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11.84,10.72L11.84,20.42L14.43,18.12L16.15,22L18.38,20.99L16.66,17.19L19.96,16.9Z" />
+</vector>

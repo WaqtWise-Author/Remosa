@@ -1,0 +1,24 @@
+[package]
+name = "remosa-signin"
+description = "Remosa on Windows' sign-in screen: the service that types where ordinary programs may not"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+# Programs and libraries of this project only: nothing here is published to crates.io.
+publish = false
+
+[dependencies]
+remosa-protocol = { path = "../remosa-protocol" }
+remosa-crypto = { path = "../remosa-crypto" }
+remosa-platform = { path = "../remosa-platform" }
+remosa-server = { path = "../remosa-server" }
+bytes.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+base64.workspace = true
+hostname.workspace = true
+windows-service = "0.8.1"
+
+[dev-dependencies]
+tracing-subscriber.workspace = true

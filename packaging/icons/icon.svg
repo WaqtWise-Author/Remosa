@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512" role="img" aria-label="Remosa">
+  <title>Remosa</title>
+  <!-- An R whose leg is a mouse pointer. The Android icon (res/drawable/ic_launcher_*.xml) is the same drawing, smaller. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF8A4C"/>
+      <stop offset="1" stop-color="#E0352B"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="24" fill="url(#bg)"/>
+  <path d="M24.54,83.85L24.54,23.51Q24.54,20.81 26.45,18.91Q28.35,17 31.05,17L54.78,17Q64.89,17 72.04,24.15Q79.19,31.3 79.19,41.41Q79.19,51.38 72.23,58.47L61.71,50.46Q62.29,50.01 62.84,49.46Q66.17,46.13 66.17,41.41Q66.17,36.69 62.84,33.35Q59.5,30.02 54.78,30.02L37.56,30.02L37.56,52.8L49.36,52.8L49.36,65.82L37.56,65.82L37.56,83.85Q37.56,86.55 35.65,88.45Q33.75,90.36 31.05,90.36Q28.35,90.36 26.45,88.45Q24.54,86.55 24.54,83.85Z" fill="#fff"/>
+  <path d="M53.43,49.27L53.43,85.15L62.99,76.65L69.37,91L77.61,87.28L71.23,73.19L83.46,72.13Z" fill="#FFE27A"/>
+</svg>

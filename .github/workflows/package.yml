@@ -1,0 +1,336 @@
+name: Package
+
+# Builds everything a release ships (the phone app, the Windows program and its installer) and tries the installer:
+# installed, looked at and removed, the way a person would. It runs on every change
+# to the code (from CI) and for every release (from Release), so that the release is the same build with a tag on it,
+# and a mistake in packaging shows up in a pull request and not on the day of a release.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'The whole version the apps are told they are, such as 2.0.0-alpha.4'
+        required: true
+        type: string
+      ref:
+        description: 'What to build (a tag, say); the calling workflow''s own commit when empty'
+        required: false
+        default: ''
+        type: string
+      signed:
+        description: 'Sign the Android app with the release key (a release does; a pull request cannot)'
+        required: false
+        default: false
+        type: boolean
+    outputs:
+      windows_signed:
+        description: 'Whether the Windows files were code-signed'
+        value: ${{ jobs.windows.outputs.signed }}
+
+env:
+  # The names of the files hold the tag; the apps are told the version.
+  TAG: v${{ inputs.version }}
+  # The apps look for updates in the repository that built them.
+  REMOSA_REPOSITORY: ${{ github.repository }}
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android release APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Grant execute permission for gradlew
+        working-directory: android
+        run: chmod +x gradlew
+
+      - name: Prepare the signing key
+        if: ${{ inputs.signed }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.KEY_ALIAS || 'remosa' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets are required for release builds."
+            exit 1
+          fi
+          mkdir -p android/app
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+          printf "storeFile=app/release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
+            "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/keystore.properties
+
+      # The app says which release it is (2.0.0-alpha.4, not only 2.0.0), and the version code goes up with each alpha.
+      - name: Tell the build which release it is
+        shell: bash
+        run: echo "REMOSA_RELEASE_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      # The tests are CI's (the screen tests need the test activity that Compose only adds to debug builds). This
+      # builds what is shipped: the R8-minified release, which can break things the debug build never shows.
+      - name: Build the release APK (signed)
+        if: ${{ inputs.signed }}
+        working-directory: android
+        env:
+          KEYSTORE_FILE: ${{ format('{0}/android/app/release.keystore', github.workspace) }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.KEY_ALIAS || 'remosa' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+        run: ./gradlew assembleRelease -x lint --no-daemon --stacktrace
+
+      - name: Build the release APK (unsigned)
+        if: ${{ !inputs.signed }}
+        working-directory: android
+        run: ./gradlew assembleRelease -x lint --no-daemon --stacktrace
+
+      - name: Stage APK for release
+        run: |
+          mkdir -p dist
+          # app-release.apk when signed, app-release-unsigned.apk when not.
+          APK_SRC="$(find android/app/build/outputs/apk/release -name 'app-release*.apk' | head -n 1)"
+          if [ -z "$APK_SRC" ]; then
+            echo "::error::Release APK was not generated under android/app/build/outputs/apk/release"
+            exit 1
+          fi
+          cp "$APK_SRC" "dist/remosa-android-${TAG}.apk"
+          ls -la dist
+
+      # Android installs no unsigned APK. A build that is only for trying is signed with the release key when the
+      # repository has one, and otherwise with a key made here and thrown away: then each build has a different key,
+      # and the phone asks to uninstall the one before it. A pull request never gets the release key.
+      - name: Sign the APK for trying
+        if: ${{ !inputs.signed }}
+        env:
+          KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ github.event_name != 'pull_request' && (secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD) || '' }}
+        run: |
+          KEYSTORE="$RUNNER_TEMP/apk-key.jks"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+          else
+            echo "::notice::The APK is signed with a throwaway key: uninstall the previous test build before installing this one. Add the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets to keep one key."
+            export KEYSTORE_PASSWORD=android KEY_PASSWORD=android KEY_ALIAS=trying
+            keytool -genkeypair -keystore "$KEYSTORE" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Test build"
+          fi
+          # With no alias given, apksigner uses the only key in the file.
+          ALIAS=()
+          [ -z "$KEY_ALIAS" ] || ALIAS=(--ks-key-alias "$KEY_ALIAS")
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            "${ALIAS[@]}" "dist/remosa-android-${TAG}.apk"
+          "$APKSIGNER" verify --print-certs "dist/remosa-android-${TAG}.apk"
+          rm -f "$KEYSTORE" "dist/remosa-android-${TAG}.apk.idsig"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-android
+          path: dist/*.apk
+          retention-days: 7
+
+  windows:
+    name: Windows program and installer
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      # Signing is switched on by adding these; without them the build is unsigned. Only a
+      # release signs: a pull request does not spend the signing service on every change.
+      SIGNPATH_API_TOKEN: ${{ inputs.signed && secrets.SIGNPATH_API_TOKEN || '' }}
+    outputs:
+      signed: ${{ steps.signed.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # The apps say which release they are (2.0.0-alpha.4, not only 2.0.0), which is what update checks compare.
+      - name: Tell the build which release it is
+        shell: bash
+        run: echo "REMOSA_RELEASE_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      # CI is set, so a build that cannot embed the icon and version information fails instead of shipping without.
+      - name: Build the apps
+        run: cargo build --release --locked --bin remosa --bin remosa-server
+
+      - name: Check the program has its icon and name
+        shell: pwsh
+        run: |
+          $info = (Get-Item target/release/remosa.exe).VersionInfo
+          Write-Host "ProductName=$($info.ProductName) FileDescription=$($info.FileDescription) Version=$($info.FileVersion)"
+          if ($info.FileDescription -ne 'Remosa') { throw "remosa.exe has no version information" }
+
+      # --- Signing the programs (only when the SignPath account is set up) -----------------------------
+      - name: Collect the programs to sign
+        if: ${{ env.SIGNPATH_API_TOKEN != '' }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path unsigned | Out-Null
+          Copy-Item target/release/remosa.exe, target/release/remosa-server.exe unsigned/
+
+      - name: Upload the programs to sign
+        id: unsigned-programs
+        if: ${{ env.SIGNPATH_API_TOKEN != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-windows-programs
+          path: unsigned/*.exe
+          retention-days: 1
+
+      - name: Sign the programs (SignPath)
+        if: ${{ env.SIGNPATH_API_TOKEN != '' }}
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'remosa' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.unsigned-programs.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-programs
+
+      - name: Use the signed programs
+        if: ${{ env.SIGNPATH_API_TOKEN != '' }}
+        shell: pwsh
+        run: Copy-Item signed-programs/*.exe target/release/ -Force
+
+      # --- The installer, from the programs above (signed or not) ---------------------------------------
+      - name: Build the installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $version = ($env:TAG -replace '^v', '') -replace '-.*$', ''
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Host }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          & $iscc "/DVersion=$version" "/DSource=$PWD\target\release\remosa.exe" "/DOutputDir=$PWD\dist" "/DOutputName=remosa-$($env:TAG)-windows-x86_64-setup" packaging\windows\remosa.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+
+      - name: Upload the installer to sign
+        id: unsigned-installer
+        if: ${{ env.SIGNPATH_API_TOKEN != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-windows-installer
+          path: dist/*-setup.exe
+          retention-days: 1
+
+      - name: Sign the installer (SignPath)
+        if: ${{ env.SIGNPATH_API_TOKEN != '' }}
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'remosa' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-installer
+
+      - name: Use the signed installer
+        if: ${{ env.SIGNPATH_API_TOKEN != '' }}
+        shell: pwsh
+        run: Copy-Item signed-installer/*-setup.exe dist/ -Force
+
+      # Install, look, uninstall: what a person does, without the clicks.
+      - name: Try the installer
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist/*-setup.exe).FullName
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Remosa'
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart' -Wait
+          if (-not (Test-Path "$dir\remosa.exe")) { throw "the installer did not install remosa.exe" }
+          $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').Remosa
+          if ($run -ne "`"$dir\remosa.exe`" --background") { throw "the start-at-sign-in entry is wrong: $run" }
+
+          # The service for the sign-in screen: installed the way the installer and the page do it (this account is an
+          # administrator, so nobody is asked), found by the tray program, and gone after uninstalling.
+          $service = 'RemosaSignIn'
+          $folder = Join-Path $env:ProgramFiles 'Remosa Sign-in'
+          $install = Start-Process -FilePath "$dir\remosa.exe" -ArgumentList '--install-sign-in', '--quiet' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "the sign-in screen service did not install: exit code $($install.ExitCode)" }
+          (Get-Service $service).WaitForStatus('Running', '00:00:30')
+          Start-Process -FilePath "$dir\remosa.exe" -ArgumentList '--background', '--no-open'
+          $page = Join-Path $env:APPDATA 'Remosa\panel.url'
+          $state = $null
+          for ($i = 0; $i -lt 30 -and $state -ne 'on'; $i++) {
+            Start-Sleep -Seconds 1
+            if (Test-Path $page) {
+              $state = (Invoke-RestMethod -Uri "$((Get-Content $page -Raw).Trim())status.json").sign_in.state
+            }
+          }
+          Write-Host "--- The service's log"
+          Get-Content "$folder\remosa.log" | Write-Host
+          if ($state -ne 'on') { throw "the tray program does not see the sign-in screen service: $state" }
+          # What an ordinary account must not be able to do: replace the program that runs as the system.
+          $writable = (Get-Acl $folder).Access | Where-Object {
+            $_.IdentityReference -match 'Users|Everyone|Authenticated' -and $_.AccessControlType -eq 'Allow' -and
+            ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::WriteData)
+          }
+          if ($writable) { throw "ordinary accounts can write to $folder" }
+
+          Start-Process -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          # The uninstaller hands over to a copy of itself and returns at once, so wait for the files to go.
+          for ($i = 0; $i -lt 60 -and (Test-Path "$dir\remosa.exe"); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path "$dir\remosa.exe") { throw "the uninstaller did not remove remosa.exe" }
+          if ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').Remosa) { throw "the start-at-sign-in entry was left behind" }
+          if (Get-Service $service -ErrorAction SilentlyContinue) { throw "the sign-in screen service was left behind" }
+          if (Test-Path $folder) { throw "the service's folder was left behind" }
+
+      - name: Record whether this build is signed
+        id: signed
+        shell: pwsh
+        run: |
+          $signed = if ($env:SIGNPATH_API_TOKEN) { 'true' } else { 'false' }
+          "signed=$signed" >> $env:GITHUB_OUTPUT
+
+      - name: Stage Windows files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          foreach ($exe in 'remosa.exe', 'remosa-server.exe') {
+            if (-not (Test-Path "target/release/$exe")) { throw "Windows binary not found: target/release/$exe" }
+          }
+          Copy-Item target/release/remosa.exe "dist/remosa-${env:TAG}-windows-x86_64.exe"
+          Copy-Item target/release/remosa-server.exe "dist/remosa-server-${env:TAG}-windows-x86_64.exe"
+          Compress-Archive -Path target/release/remosa-server.exe, LICENSE -DestinationPath "dist/remosa-server-${env:TAG}-windows-x86_64.zip" -Force
+          Get-ChildItem dist
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+          retention-days: 7

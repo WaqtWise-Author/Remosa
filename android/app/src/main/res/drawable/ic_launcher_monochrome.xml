@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same artwork in one colour, for themed icons (Android 13+): the system tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M37.31,70.91L37.31,36.73Q37.31,35.2 38.39,34.12Q39.47,33.04 41,33.04L54.44,33.04Q60.17,33.04 64.22,37.09Q68.27,41.14 68.27,46.87Q68.27,52.52 64.33,56.53L58.37,52Q58.7,51.74 59,51.43Q60.89,49.54 60.89,46.87Q60.89,44.2 59,42.31Q57.11,40.42 54.44,40.42L44.69,40.42L44.69,53.32L51.37,53.32L51.37,60.69L44.69,60.69L44.69,70.91Q44.69,72.44 43.61,73.52Q42.53,74.6 41,74.6Q39.47,74.6 38.39,73.52Q37.31,72.44 37.31,70.91Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M53.67,51.32L53.67,71.65L59.09,66.83L62.71,74.96L67.37,72.85L63.76,64.87L70.69,64.27Z" />
+</vector>

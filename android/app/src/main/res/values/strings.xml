@@ -1,0 +1,417 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">Remosa</string>
+
+    <!-- Common actions -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_retry">Try again</string>
+    <string name="action_forget">Forget</string>
+    <string name="action_back">Back</string>
+    <string name="action_more">More options</string>
+    <string name="action_skip">Skip</string>
+    <string name="action_next">Next</string>
+
+    <string name="generic_your_pc">your PC</string>
+
+    <!-- Navigation -->
+    <string name="nav_devices">Devices</string>
+    <string name="nav_remote">Remote</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Devices -->
+    <string name="devices_title">Devices</string>
+    <string name="devices_section_yours">Your PCs</string>
+    <string name="devices_section_nearby">Nearby</string>
+    <string name="devices_status_online">Online · tap to connect</string>
+    <string name="devices_status_connected">Connected</string>
+    <string name="devices_status_connecting">Connecting…</string>
+    <string name="devices_status_offline">Not found on this network</string>
+    <string name="devices_status_new">New · tap to pair</string>
+    <string name="devices_last_used">Last used %1$s</string>
+    <string name="devices_connect">Connect</string>
+    <string name="devices_pair">Pair</string>
+    <string name="devices_search_again">Search again</string>
+    <string name="devices_searching">Searching your network…</string>
+    <string name="devices_add">Add device</string>
+    <string name="devices_other_ways">Other ways to connect</string>
+    <string name="devices_forget_title">Forget %1$s?</string>
+    <string name="devices_forget_body">This phone will stop trusting it. To use it again you will verify its fingerprint once more.</string>
+    <string name="devices_not_seeing">Not seeing your PC?</string>
+    <string name="devices_connected_short">Connected</string>
+    <string name="devices_connected_to">Connected to %1$s</string>
+    <string name="devices_connecting_to">Connecting to %1$s…</string>
+    <string name="devices_reconnecting_to">Reconnecting to %1$s…</string>
+    <string name="devices_weak_connection">Weak connection</string>
+    <string name="devices_via_wifi">Wi‑Fi</string>
+    <string name="devices_via_bluetooth">Bluetooth</string>
+    <string name="devices_latency">%1$d ms</string>
+    <string name="devices_open_remote">Open remote</string>
+    <string name="devices_disconnect">Disconnect</string>
+    <string name="devices_empty_title">Let’s find your PC</string>
+    <string name="devices_empty_body">Remosa turns your phone into a trackpad and keyboard for your computer. Set up takes a minute.</string>
+    <string name="devices_empty_step_install">Install Remosa on your PC</string>
+    <string name="devices_empty_step_network">Put your phone and PC on the same Wi‑Fi</string>
+    <string name="devices_empty_step_run">Start Remosa on the PC, then scan the code it shows</string>
+    <string name="devices_scan">Scan QR code</string>
+    <string name="scan_title">Scan the code on your PC</string>
+    <string name="scan_hint">Point the camera at the code Remosa shows on your PC. It pairs this phone in a moment.</string>
+    <string name="scan_where">No code on the screen? On your PC, click the Remosa icon and choose Pair a phone.</string>
+    <string name="scan_close">Close the scanner</string>
+    <string name="scan_camera_title">Allow the camera</string>
+    <string name="scan_camera_body">Remosa uses the camera only to read the code on your PC’s screen. Nothing is recorded or sent anywhere.</string>
+    <string name="scan_camera_allow">Allow camera</string>
+    <string name="scan_camera_denied_title">The camera is off for Remosa</string>
+    <string name="scan_camera_denied_body">Turn it on in the app’s settings to scan the code. You can also add the PC with its address.</string>
+    <string name="scan_open_settings">Open settings</string>
+    <string name="scan_no_camera">This phone has no camera that can scan. Add the PC with its address instead.</string>
+    <string name="scan_problem_not_remosa">That is not a Remosa code.</string>
+    <string name="scan_problem_newer">This code needs a newer version of Remosa.</string>
+    <string name="scan_problem_damaged">That code is damaged. Show a new one on the PC.</string>
+    <string name="add_scan">Scan QR code</string>
+    <string name="add_scan_hint">The quickest way. It pairs this phone with nothing to compare.</string>
+    <string name="devices_get_desktop">Get Remosa for your PC</string>
+    <string name="devices_help_title">Can’t find your PC?</string>
+    <string name="devices_help_1">Make sure Remosa is running on your PC.</string>
+    <string name="devices_help_2">Connect your phone and PC to the same Wi‑Fi network.</string>
+    <string name="devices_help_3">Allow Remosa through the PC’s firewall (UDP port 27631).</string>
+    <string name="devices_help_4">Guest and public networks often stop devices from seeing each other. Try your home network, or Bluetooth.</string>
+    <string name="devices_help_5">If you know the PC’s IP address, you can enter it by hand.</string>
+
+    <!-- Why a connection failed -->
+    <string name="failure_unreachable_title">Couldn’t reach %1$s</string>
+    <string name="failure_unreachable_body">Check that the PC is on, Remosa is running, and both devices are on the same network. If they are, the PC’s firewall may be blocking Remosa: allow UDP port 27631.</string>
+    <string name="failure_unreachable_same_network">%1$s (%2$s) is on this network, so it is probably the PC that is blocking Remosa. Allow UDP port 27631 in its firewall, then try again.</string>
+    <string name="failure_unreachable_other_network">This phone is on %3$s, but %1$s was last at %2$s: a different network. Join the PC’s network, or scan its QR code again so that Remosa finds it.</string>
+    <string name="failure_unreachable_no_network">This phone is not on a Wi‑Fi network. Connect it to the same network as %1$s, then try again.</string>
+    <string name="failure_not_paired_title">%1$s hasn’t accepted this phone</string>
+    <string name="failure_not_paired_body">The PC only accepts new phones while pairing is open, or with a fresh QR code. On the PC, click the Remosa icon and choose Pair a phone, then scan the new code.</string>
+    <string name="failure_key_changed_title">%1$s has changed</string>
+    <string name="failure_key_changed_body">It answers with a different identity than the one that was paired.</string>
+    <string name="failure_handshake_title">Couldn’t secure the connection</string>
+    <string name="failure_handshake_body">%1$s answered, but a secure connection couldn’t be set up. Try again. If it keeps happening, forget the PC and pair it again.</string>
+    <string name="failure_lost_title">Lost connection to %1$s</string>
+    <string name="failure_lost_body">It stopped answering. Check that the PC is awake and on the same network.</string>
+    <string name="failure_bt_unsupported_title">Bluetooth keyboard isn’t available</string>
+    <string name="failure_bt_unsupported_body">This phone can’t act as a Bluetooth keyboard and mouse. Use Wi‑Fi instead.</string>
+    <string name="failure_bt_disabled_title">Bluetooth is off</string>
+    <string name="failure_bt_disabled_body">Turn Bluetooth on, then try again.</string>
+    <string name="failure_bt_permission_title">Bluetooth permission needed</string>
+    <string name="failure_bt_permission_body">Remosa needs permission to talk to your paired Bluetooth devices.</string>
+    <string name="failure_bt_failed_title">Couldn’t connect over Bluetooth</string>
+    <string name="failure_bt_failed_body">Make sure %1$s has been paired with this phone in its Bluetooth settings, and that no other app is using the Bluetooth keyboard role.</string>
+
+    <!-- Pairing -->
+    <string name="pairing_contacting">Contacting %1$s…</string>
+    <string name="pairing_verify_title">Verify this PC</string>
+    <string name="pairing_verify_body">Check that this code matches the one Remosa shows on %1$s, under This PC on its Pair a phone page.</string>
+    <string name="pairing_verify_warning">If it doesn’t, don’t continue: something else on the network may be answering.</string>
+    <string name="pairing_matches">They match</string>
+    <string name="pairing_scan_title">Scan the code instead</string>
+    <string name="pairing_scan_body">A link can’t pair this phone on its own, because anyone can send one. On your PC, open Pair a phone, then scan the code it shows here in Remosa.</string>
+    <string name="pairing_scan_action">Scan the code</string>
+    <string name="pairing_connecting">Connecting…</string>
+    <string name="pairing_changed_title">%1$s has a new identity</string>
+    <string name="pairing_changed_body">This PC was paired before, but it now answers with a different key. That happens if Remosa was reinstalled on it. It can also mean something else on the network is pretending to be it.</string>
+    <string name="pairing_changed_advice">Continue only if you reinstalled Remosa on this PC and this code matches the one it shows now.</string>
+    <string name="pairing_changed_continue">Trust the new key</string>
+    <string name="pairing_not_paired_title">%1$s doesn’t know this phone yet</string>
+    <string name="pairing_not_paired_body">For safety a PC only accepts new phones that scan its QR code. On the PC, click the Remosa icon and choose Pair a phone, then scan the code and try again.</string>
+    <string name="pairing_security_note">Pairing happens once. Everything sent afterwards is encrypted.</string>
+
+    <!-- Add device -->
+    <string name="add_title">Add a device</string>
+    <string name="add_tab_address">Address</string>
+    <string name="add_tab_bluetooth">Bluetooth</string>
+    <string name="add_address_hint">Remosa shows your PC’s address on its Pair a phone page, for example 192.168.1.20.</string>
+    <string name="add_address_label">IP address</string>
+    <string name="add_port_label">Port</string>
+    <string name="add_connect">Connect</string>
+    <string name="add_address_invalid">Enter an address like 192.168.1.20</string>
+    <string name="add_port_invalid">Port must be between 1 and 65535</string>
+    <string name="add_bt_intro">Bluetooth works without Wi‑Fi. This phone appears to the PC as a keyboard and mouse.</string>
+    <string name="add_bt_step_visible">Open Bluetooth settings on this phone and leave them open, so the phone is visible.</string>
+    <string name="add_bt_step_pair">On the PC, add a Bluetooth device and choose this phone.</string>
+    <string name="add_bt_step_pick">Come back here and pick the PC.</string>
+    <string name="add_bt_open_settings">Open Bluetooth settings</string>
+    <string name="add_bt_none">No paired Bluetooth devices yet.</string>
+    <string name="add_bt_choose">Paired devices</string>
+    <string name="add_bt_permission_body">Allow Remosa to see your paired Bluetooth devices.</string>
+    <string name="add_bt_grant">Allow</string>
+    <string name="add_bt_enable">Turn on Bluetooth</string>
+    <string name="add_bt_unsupported">This phone can’t act as a Bluetooth keyboard.</string>
+    <string name="add_bt_limits">Over Bluetooth there is no clipboard, and only English letters, digits and punctuation can be typed.</string>
+
+    <!-- Remote -->
+    <string name="remote_mode_pad">Pad</string>
+    <string name="remote_mode_keys">Keys</string>
+    <string name="remote_mode_media">Media</string>
+    <string name="remote_not_connected_title">Not connected</string>
+    <string name="remote_not_connected_body">Pick a PC on the Devices tab to use this phone as its trackpad and keyboard.</string>
+    <string name="remote_go_to_devices">Go to Devices</string>
+    <string name="remote_reconnecting">Reconnecting… input is paused</string>
+    <string name="remote_switch_device">Switch device</string>
+
+    <!-- Touchpad -->
+    <string name="pad_description">Touchpad. Drag to move the pointer, tap to click.</string>
+    <string name="pad_hint">Drag to move · tap to click</string>
+    <string name="pad_hint_scroll">Two fingers to scroll</string>
+    <string name="pad_hint_right">Two-finger tap to right-click</string>
+    <string name="pad_label_click">Click</string>
+    <string name="pad_label_right_click">Right click</string>
+    <string name="pad_label_middle_click">Middle click</string>
+    <string name="pad_label_drag">Dragging</string>
+    <string name="pad_label_scroll_up">Scroll up</string>
+    <string name="pad_label_scroll_down">Scroll down</string>
+    <string name="pad_action_left_click">Left click</string>
+    <string name="pad_action_right_click">Right click</string>
+    <string name="pad_action_scroll_up">Scroll up</string>
+    <string name="pad_action_scroll_down">Scroll down</string>
+    <string name="pad_button_left">Left</string>
+    <string name="pad_button_right">Right</string>
+    <string name="pad_button_middle">Middle click</string>
+    <string name="pad_scroll_strip">Scroll strip. Slide up or down to scroll.</string>
+    <string name="pad_gestures_title">Gestures</string>
+    <string name="pad_gesture_move">Drag one finger to move the pointer</string>
+    <string name="pad_gesture_click">Tap to click, tap twice to double-click</string>
+    <string name="pad_gesture_drag">Tap, then touch and move to drag</string>
+    <string name="pad_gesture_scroll">Two fingers up or down scroll</string>
+    <string name="pad_gesture_right">Two-finger tap or press and hold: right click</string>
+    <string name="pad_gesture_middle">Three-finger tap: middle click</string>
+    <string name="pad_gesture_buttons">Hold a button with one thumb and drag with another finger to select</string>
+
+    <!-- Keyboard -->
+    <string name="keys_placeholder">Type on your PC</string>
+    <string name="keys_clear">Clear</string>
+    <string name="keys_chord_active">%1$s + …</string>
+    <string name="keys_hide_text">Hide what I type</string>
+    <string name="keys_show_text">Show what I type</string>
+    <string name="keys_field_description">Text sent to the PC as you type</string>
+    <string name="keys_section_shortcuts">Shortcuts</string>
+    <string name="keys_function_keys">Function keys</string>
+    <string name="keys_function_keys_shown">Function keys shown</string>
+    <string name="keys_function_keys_hidden">Function keys hidden</string>
+    <string name="keys_more">More options</string>
+    <string name="keys_menu_pc_layout">PC keyboard</string>
+    <string name="keys_menu_phone_layout">Phone keyboard</string>
+    <string name="keys_menu_live">Send each key at once</string>
+    <string name="keys_menu_help">How the keys work</string>
+    <string name="keys_release_modifiers">Release the modifier keys</string>
+    <string name="keys_help_title">Using the keys</string>
+    <string name="keys_help_type">Type with your phone’s keyboard. What you type is sent to the PC, and autocorrect, swipe typing and voice all work.</string>
+    <string name="keys_help_chord">For a shortcut, tap Ctrl, Alt, Shift or the Windows key above the keyboard, then a letter on your keyboard. Ctrl, then C, is Ctrl+C.</string>
+    <string name="keys_help_lock">Tap a modifier twice to keep it on for several keys. Tap it again to let go.</string>
+    <string name="keys_help_hold">Or hold a modifier with one finger while another taps a key. Held on its own for a moment, it is pressed by itself: Win opens the Start menu.</string>
+    <string name="keys_help_fn">Fn shows F1 to F12, Page Up, Page Down, Insert and Print Screen.</string>
+    <string name="keys_help_pc">The PC keyboard in the menu has every key of a real keyboard, for keybinds that need them.</string>
+    <string name="keys_modifier_armed">%1$s, on for the next key</string>
+    <string name="keys_modifier_locked">%1$s, locked on</string>
+    <string name="keys_modifier_off">%1$s, off</string>
+    <string name="keys_paste_phone">Paste from phone</string>
+    <string name="keys_copy_pc">Copy from PC</string>
+    <string name="keys_pc_clipboard">From the PC</string>
+    <string name="keys_pc_clipboard_copy">Copy to phone</string>
+    <string name="keys_dismiss">Dismiss</string>
+    <string name="keys_bt_limits">Bluetooth can only type English letters, digits and punctuation.</string>
+    <string name="key_esc">Esc</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_enter">Enter</string>
+    <string name="key_delete">Del</string>
+    <string name="key_insert">Ins</string>
+    <string name="key_print_screen">PrtSc</string>
+    <string name="key_fn">Fn</string>
+    <string name="key_home">Home</string>
+    <string name="key_end">End</string>
+    <string name="key_page_up">PgUp</string>
+    <string name="key_page_down">PgDn</string>
+    <string name="key_up">Up arrow</string>
+    <string name="key_down">Down arrow</string>
+    <string name="key_left">Left arrow</string>
+    <string name="key_right">Right arrow</string>
+    <string name="shortcut_copy">Copy</string>
+    <string name="shortcut_paste">Paste</string>
+    <string name="shortcut_cut">Cut</string>
+    <string name="shortcut_undo">Undo</string>
+    <string name="shortcut_redo">Redo</string>
+    <string name="shortcut_select_all">Select all</string>
+    <string name="shortcut_find">Find</string>
+    <string name="shortcut_save">Save</string>
+    <string name="shortcut_new_tab">New tab</string>
+    <string name="shortcut_close_tab">Close tab</string>
+    <string name="shortcut_refresh">Refresh</string>
+    <string name="shortcut_switch_app">Switch app</string>
+
+    <!-- Media -->
+    <string name="media_nothing_playing">Nothing playing</string>
+    <string name="media_previous">Previous track</string>
+    <string name="media_play_pause">Play or pause</string>
+    <string name="media_next">Next track</string>
+    <string name="media_volume">Volume</string>
+    <string name="media_volume_down">Volume down</string>
+    <string name="media_volume_up">Volume up</string>
+    <string name="media_quieter">Quieter</string>
+    <string name="media_louder">Louder</string>
+    <string name="media_mute">Mute</string>
+    <string name="media_slides">Slides</string>
+    <string name="media_slide_next">Next slide</string>
+    <string name="media_slide_previous">Previous slide</string>
+    <string name="media_slide_start">Start</string>
+    <string name="media_slide_blank">Black screen</string>
+    <string name="media_slide_end">End</string>
+    <string name="media_system">On the PC</string>
+    <string name="action_show_desktop">Show desktop</string>
+    <string name="action_task_view">Task view</string>
+    <string name="action_task_manager">Task manager</string>
+    <string name="action_screenshot">Screenshot</string>
+    <string name="action_file_manager">Explorer</string>
+    <string name="action_browser">Browser</string>
+    <string name="action_lock">Lock screen</string>
+
+    <!-- Notices -->
+    <plurals name="notice_untypeable">
+        <item quantity="one">%1$d character can’t be typed over Bluetooth. Use Wi‑Fi for it.</item>
+        <item quantity="other">%1$d characters can’t be typed over Bluetooth. Use Wi‑Fi for those.</item>
+    </plurals>
+    <string name="notice_clipboard_sent">Copied to the PC’s clipboard</string>
+    <string name="notice_clipboard_empty">Nothing to paste: the phone’s clipboard is empty</string>
+    <string name="notice_clipboard_disabled">Clipboard sync is off in Settings</string>
+    <string name="notice_clipboard_from_pc">Copied to this phone’s clipboard</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_touchpad">Touchpad</string>
+    <string name="settings_touchpad_subtitle">Speed, scrolling and gestures</string>
+    <string name="settings_keyboard">Keyboard and clipboard</string>
+    <string name="settings_keyboard_subtitle">Clipboard sharing and PC type</string>
+    <string name="settings_connection">Connection</string>
+    <string name="settings_connection_subtitle">Reconnecting and background use</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_subtitle">Theme and accent color</string>
+    <!-- Updates (Settings, About) -->
+    <string name="updates_title">Updates</string>
+    <string name="updates_check_automatically">Look for updates</string>
+    <string name="updates_check_automatically_subtitle">When the app opens, at most once a day. Remosa asks GitHub for the list of releases and sends nothing else.</string>
+    <string name="updates_check">Check now</string>
+    <string name="updates_checking">Looking for updates…</string>
+    <string name="updates_up_to_date">Remosa is up to date.</string>
+    <string name="updates_available">Remosa %1$s is available.</string>
+    <string name="updates_whats_new">What changed</string>
+    <string name="updates_install">Download and install</string>
+    <string name="updates_retry">Try again</string>
+    <string name="updates_downloading">Downloading Remosa %1$s…</string>
+    <string name="updates_downloading_percent">Downloading Remosa %1$s… %2$d%%</string>
+    <string name="updates_installing">Android is installing the update. It may ask you to confirm.</string>
+    <string name="updates_needs_permission">Android has to allow Remosa to install apps first. Allow it on the next screen, come back, and tap Download and install again.</string>
+    <string name="updates_allow">Allow installing</string>
+    <string name="updates_from_store">This copy of Remosa came from %1$s, which keeps it up to date.</string>
+    <string name="updates_development_build">This is a development build. It does not update itself.</string>
+    <string name="updates_problem_offline">Remosa could not reach GitHub. Check the internet connection.</string>
+    <string name="updates_problem_rate_limited">GitHub is limiting how often Remosa may ask. Try again in an hour.</string>
+    <string name="updates_problem_no_file">This release has no file for Android yet. Open the release page to see.</string>
+    <string name="updates_problem_checksum">The download did not match its published checksum, so it was thrown away. Try again.</string>
+    <string name="updates_problem_other">Something went wrong: %1$s</string>
+    <string name="settings_about_update_available">Update available</string>
+
+    <string name="settings_privacy">Privacy and security</string>
+    <string name="settings_privacy_subtitle">Paired PCs and encryption</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_subtitle">Version, license and links</string>
+    <string name="settings_reset">Reset to defaults</string>
+    <string name="settings_reset_title">Reset all settings?</string>
+    <string name="settings_reset_body">Touchpad, keyboard, connection and appearance settings go back to how they were when you installed Remosa. Paired PCs are not affected.</string>
+
+    <string name="touchpad_try_title">Try it here</string>
+    <string name="touchpad_try_body">Nothing is sent to the PC from this pad.</string>
+    <string name="touchpad_section_motion">Pointer</string>
+    <string name="touchpad_sensitivity">Pointer speed</string>
+    <string name="touchpad_acceleration">Acceleration</string>
+    <string name="touchpad_acceleration_linear">None</string>
+    <string name="touchpad_acceleration_macos">Mac</string>
+    <string name="touchpad_acceleration_windows">Windows</string>
+    <string name="touchpad_acceleration_flat">Fixed</string>
+    <string name="touchpad_section_scroll">Scrolling</string>
+    <string name="touchpad_scroll_speed">Scroll speed</string>
+    <string name="touchpad_natural">Natural scrolling</string>
+    <string name="touchpad_natural_subtitle">Content follows your fingers, like on a phone</string>
+    <string name="touchpad_momentum">Momentum</string>
+    <string name="touchpad_momentum_subtitle">Keep scrolling for a moment after a flick</string>
+    <string name="touchpad_strip">Scroll strip</string>
+    <string name="touchpad_strip_subtitle">An edge on the pad that scrolls with one finger</string>
+    <string name="touchpad_section_gestures">Gestures</string>
+    <string name="touchpad_tap">Tap to click</string>
+    <string name="touchpad_tap_drag">Tap and drag</string>
+    <string name="touchpad_tap_drag_subtitle">Tap, then touch again and move to drag</string>
+    <string name="touchpad_two_finger">Two-finger tap for right click</string>
+    <string name="touchpad_three_finger">Three-finger tap for middle click</string>
+    <string name="touchpad_long_press">Press and hold for right click</string>
+    <string name="touchpad_section_buttons">Buttons and feedback</string>
+    <string name="touchpad_buttons">Mouse buttons</string>
+    <string name="touchpad_buttons_subtitle">Show left and right buttons under the pad</string>
+    <string name="touchpad_haptics">Haptic feedback</string>
+    <string name="touchpad_haptics_subtitle">Feel clicks and key presses</string>
+
+    <string name="keyboard_clipboard">Clipboard sharing</string>
+    <string name="keyboard_clipboard_subtitle">Show buttons to send the phone’s clipboard to the PC and bring the PC’s back. Nothing is ever shared automatically.</string>
+
+    <string name="connection_auto">Connect automatically</string>
+    <string name="connection_auto_subtitle">When the app opens, connect to the PC you used last if it is on the network</string>
+    <string name="connection_keep_alive">Stay connected in the background</string>
+    <string name="connection_keep_alive_subtitle">Keep the connection when you switch apps or turn the screen off, with a notification you can use to pause, change volume or disconnect</string>
+
+    <string name="appearance_theme">Theme</string>
+    <string name="appearance_theme_system">System</string>
+    <string name="appearance_theme_light">Light</string>
+    <string name="appearance_theme_dark">Dark</string>
+    <string name="appearance_accent">Accent color</string>
+    <string name="appearance_dynamic">Colors from your wallpaper</string>
+    <string name="appearance_dynamic_subtitle">Use Material You colors instead of the accent (Android 12 and later)</string>
+    <string name="appearance_dynamic_unavailable">Needs Android 12 or later</string>
+    <string name="accent_cyan">Sky</string>
+    <string name="accent_purple">Violet</string>
+    <string name="accent_green">Emerald</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_red">Red</string>
+
+    <string name="privacy_how_title">How your input is protected</string>
+    <string name="privacy_how_body">Everything you type or do is encrypted between this phone and the PC with a key only the two of them have. Nobody else on the network can read it or add to it. Each PC is trusted only after you confirm its fingerprint.</string>
+    <string name="privacy_paired_title">Paired PCs</string>
+    <string name="privacy_paired_none">No PCs are paired.</string>
+    <string name="privacy_fingerprint">Fingerprint %1$s</string>
+    <string name="privacy_forget_all">Forget all PCs</string>
+    <string name="privacy_forget_all_title">Forget all paired PCs?</string>
+    <string name="privacy_forget_all_body">You will verify each PC’s fingerprint again to reconnect.</string>
+    <string name="privacy_identity_title">This phone’s identity</string>
+    <string name="privacy_identity_body">Each PC recognizes this phone by a secret key stored only on it. Replacing the key makes this phone a stranger to every PC: each will have to pair with it again.</string>
+    <string name="privacy_identity_reset">Replace the key</string>
+    <string name="privacy_identity_reset_title">Replace this phone’s key?</string>
+    <string name="privacy_identity_reset_body">Every PC will have to pair with this phone again. Do this only if you think the phone’s data was exposed.</string>
+
+    <string name="about_version">Version %1$s</string>
+    <string name="about_tagline">Your phone as a trackpad and keyboard for your computer. Open source, private by design.</string>
+    <string name="about_github">Source code and downloads</string>
+    <string name="about_license">Released under the MIT license.</string>
+    <string name="about_libraries_title">Built with</string>
+    <string name="about_libraries">Remosa is built with open source libraries, such as Kotlin, Jetpack Compose, CameraX, ZXing and the Noise Protocol (noise-java). Thanks to all of their authors.</string>
+    <string name="about_licenses">Open-source licenses</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_title">Your phone, your PC’s trackpad</string>
+    <string name="onboarding_welcome_body">Move the pointer, click, type and control media on your computer from here. Fast, private, no account.</string>
+    <string name="onboarding_install_title">Install Remosa on your PC</string>
+    <string name="onboarding_install_body">A small free app on your computer receives what you do on the phone. It runs on Windows.</string>
+    <string name="onboarding_network_title">Same Wi‑Fi, then a quick check</string>
+    <string name="onboarding_network_body">Put both devices on the same network, then scan the QR code that Remosa shows on the PC. That one scan is what keeps strangers out.</string>
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_download">Get Remosa for PC</string>
+    <string name="onboarding_page">Page %1$d of %2$d</string>
+
+    <!-- Foreground service notification -->
+    <string name="notification_channel_name">Remosa connection</string>
+    <string name="notification_channel_description">Shown while Remosa stays connected to a PC in the background.</string>
+    <string name="notification_title">Connected to %1$s</string>
+    <string name="notification_text">Tap to open the remote</string>
+    <string name="notification_disconnect">Disconnect</string>
+    <string name="notification_play_pause">Play/pause</string>
+    <string name="notification_volume_down">Vol −</string>
+    <string name="notification_volume_up">Vol +</string>
+</resources>

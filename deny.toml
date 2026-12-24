@@ -1,0 +1,43 @@
+# Checks the dependencies of the desktop programs: known vulnerabilities, licenses that the project can ship under
+# its own MIT license, and where crates come from. CI runs it on every change to the dependencies, and weekly, since
+# a new advisory can appear for a dependency that has not changed.
+#
+# The program is built for Windows only, so only what a Windows build uses is judged (scripts/check-dependencies.sh):
+#
+#     cargo deny --target x86_64-pc-windows-msvc check
+[advisories]
+yanked = "deny"
+
+[licenses]
+# Permissive licenses, and MPL-2.0, which asks only that changes to its own files be shared (the two crates under
+# it are used unmodified). CDLA-Permissive-2.0 is a permissive license for data: it is Mozilla's list of trusted
+# certificate authorities, compiled into `webpki-roots` so that the update check can verify GitHub without relying on
+# the computer having certificates installed. Anything else is for a person to decide on, not for a dependency
+# update to slip in.
+unused-allowed-license = "allow"
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "CC0-1.0",
+    "BSL-1.0",
+    "Unlicense",
+    "MPL-2.0",
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
