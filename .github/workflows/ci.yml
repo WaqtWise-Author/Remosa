@@ -67,7 +67,7 @@ jobs:
       # Lint errors fail the build; its warnings (such as newer library versions) do not.
       - name: Build debug APK, run unit tests and lint
         working-directory: android
-        run: ../scripts/gradle-with-retries.sh assembleDebug testDebugUnitTest lintDebug --no-daemon
+        run: ./gradlew assembleDebug testDebugUnitTest lintDebug --no-daemon
 
   rust:
     name: Rust Workspace (Windows)
