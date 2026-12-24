@@ -12,6 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -25,6 +30,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -32,7 +38,37 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.remosa.R
+import app.remosa.core.input.KeyboardSession
+import app.remosa.core.input.TypingBridge
 import app.remosa.ui.theme.Spacing
+
+/** What is in a [TypingField], and what of it the PC has been sent. */
+@Stable
+class TypingState(keyboard: KeyboardSession) {
+    private val bridge = TypingBridge(keyboard)
+
+    var field by mutableStateOf(TextFieldValue(""))
+        private set
+
+    fun change(new: TextFieldValue) {
+        val composition = new.composition?.let { TypingBridge.Composition(it.start, it.end) }
+        val replacement = bridge.update(new.text, composition)
+        field = if (replacement == null) new else TextFieldValue(replacement, TextRange(replacement.length))
+    }
+
+    /** Sends what is still held back. Text must reach the PC before a key that follows it. */
+    fun flush() = bridge.flush(field.text)
+
+    fun backspaceWithNothingToDelete() = bridge.backspaceWithNothingToDelete()
+
+    fun clear() {
+        field = TextFieldValue("")
+        bridge.reset()
+    }
+}
+
+@Composable
+fun rememberTypingState(keyboard: KeyboardSession): TypingState = remember(keyboard) { TypingState(keyboard) }
 
 /**
  * The line the phone's own keyboard types into. What is typed here is sent to the PC

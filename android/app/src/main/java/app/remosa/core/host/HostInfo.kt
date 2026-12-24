@@ -14,6 +14,8 @@ data class HostCapabilities(
     /** `NowPlaying` replies carry real data (otherwise the card would stay empty). */
     val nowPlaying: Boolean = false,
     val clipboard: Boolean = true,
+    /** The PC can show what is on its screen. */
+    val screen: Boolean = false,
 )
 
 /** What the server told the phone about itself. */
@@ -38,7 +40,7 @@ data class HostInfo(
  *  - PC to phone: `[0x82][os: u8][capabilities: u8][major: u8][minor: u8][patch: u8]`, then
  *    `[count: u8]{[6 bytes: a network card's address]}`, which older servers leave out
  *
- * Capability bits: `0x01` now-playing, `0x02` clipboard. Trailing bytes a newer
+ * Capability bits: `0x01` now-playing, `0x02` clipboard, `0x04` screen. Trailing bytes a newer
  * server may append are ignored, and an unrecognised OS byte decodes as
  * [HostOs.UNKNOWN], so a newer server never breaks an older app.
  */
@@ -49,6 +51,7 @@ object HostInfoCodec {
     private const val MIN_LENGTH = 6
     private const val CAP_NOW_PLAYING = 0x01
     private const val CAP_CLIPBOARD = 0x02
+    private const val CAP_SCREEN = 0x04
     private const val CARD_LENGTH = 6
     private const val MAX_CARDS = 4
 
@@ -66,6 +69,7 @@ object HostInfoCodec {
             capabilities = HostCapabilities(
                 nowPlaying = caps and CAP_NOW_PLAYING != 0,
                 clipboard = caps and CAP_CLIPBOARD != 0,
+                screen = caps and CAP_SCREEN != 0,
             ),
             version = version,
             wakeAddresses = parseCards(buf, len),

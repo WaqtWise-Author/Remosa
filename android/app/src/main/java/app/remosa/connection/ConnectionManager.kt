@@ -23,6 +23,7 @@ import app.remosa.core.input.InputDispatcher
 import app.remosa.core.input.InputEvent
 import app.remosa.core.media.NowPlayingClient
 import app.remosa.core.media.NowPlayingState
+import app.remosa.core.screen.ScreenClient
 import app.remosa.core.trust.DeviceEntry
 import app.remosa.core.trust.DeviceList
 import app.remosa.core.trust.LegacyFavorites
@@ -172,6 +173,9 @@ class ConnectionManager internal constructor(
     val nowPlaying = NowPlayingClient(sendQuery = wifi::queryNowPlaying)
     val nowPlayingState: StateFlow<NowPlayingState> = nowPlaying.state
     val pcClipboard: StateFlow<String?> = clipboard.latestFromPc
+
+    /** Watches the PC's screen, while something shows it. */
+    val screen = ScreenClient(CoroutineScope(SupervisorJob() + Dispatchers.Default), send = wifi::sendMessage)
 
     // ── Internal bookkeeping ─────────────────────────────────────────
 
@@ -633,12 +637,18 @@ class ConnectionManager internal constructor(
         when (message) {
             is ServerMessage.Clipboard -> clipboard.onClipboardReceived(message.text)
             is ServerMessage.NowPlaying -> nowPlaying.onUpdate(message.state)
+            is ServerMessage.Tile -> screen.onTile(message.packet)
+            is ServerMessage.Screen -> screen.onInfo(message.info)
+            is ServerMessage.Cursor -> screen.onCursor(message.cursor)
             is ServerMessage.Host -> Unit // handled by the dispatcher
         }
     }
 
     /** Wi-Fi radio locks, the background notification and now-playing follow the connection. */
     private fun observeConnectionState() {
+        scope.launch {
+            connectionState.map { it is ConnectionState.Connected }.distinctUntilChanged().collect { if (it) screen.reconnected() }
+        }
         scope.launch {
             combine(connectionState, prefs.map { it.keepConnectionAlive }.distinctUntilChanged()) { state, keepAlive ->
                 state to keepAlive
@@ -698,6 +708,7 @@ class ConnectionManager internal constructor(
     fun shutdown() {
         discovery.stop()
         nowPlaying.shutdown()
+        screen.shutdown()
         hid.cleanup()
         wifi.shutdown()
         wifiPerformance.release()

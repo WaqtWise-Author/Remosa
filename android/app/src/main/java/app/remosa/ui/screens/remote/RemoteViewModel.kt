@@ -15,9 +15,12 @@ import app.remosa.core.input.InputEvent
 import app.remosa.core.input.KeyboardSession
 import app.remosa.core.input.SensitivityCurve
 import app.remosa.core.media.NowPlayingState
+import app.remosa.core.screen.ScreenCursor
+import app.remosa.core.screen.ScreenView
 import app.remosa.settings.AccelerationCurve
 import app.remosa.settings.SettingsRepository
 import app.remosa.settings.UserPreferences
+import app.remosa.ui.screens.screen.PcScreenActions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +48,8 @@ data class RemoteUiState(
             is ConnectionState.Failed -> connection.transport
             ConnectionState.Disconnected -> null
         }
+    /** Whether the PC's screen can be shown. */
+    val screenAvailable: Boolean get() = overWifi && hostInfo.capabilities.screen
     val overWifi: Boolean get() = transport == ConnectionState.Transport.WIFI
 
     /** Whether the phone and PC can swap clipboard text: needs Wi-Fi, the setting, and a server that supports it. */
@@ -95,7 +100,7 @@ fun UserPreferences.toGestureConfig(): GestureConfig = GestureConfig(
     },
 )
 
-class RemoteViewModel(application: Application) : AndroidViewModel(application), RemoteActions {
+class RemoteViewModel(application: Application) : AndroidViewModel(application), RemoteActions, PcScreenActions {
 
     private val manager = ConnectionManager.getInstance(application)
     private val settings = SettingsRepository(application)
@@ -114,6 +119,14 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application),
     ) { base, nowPlaying, clipboard ->
         base.copy(nowPlaying = nowPlaying, pcClipboard = clipboard)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RemoteUiState())
+
+    /** The PC's screen, while it is watched, and the pointer on it. */
+    val screen: StateFlow<ScreenView> = manager.screen.view
+    val screenCursor: StateFlow<ScreenCursor?> = manager.screen.cursor
+
+    override fun watch() = manager.screen.start(PICTURE_WIDTH)
+    override fun stopWatching() = manager.screen.stop()
+    override fun showMonitor(index: Int) = manager.screen.showMonitor(index)
 
     /** Brief messages to show once, such as "copied". */
     val notices: SharedFlow<Notice> = manager.notices
@@ -153,5 +166,8 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application),
 
     private companion object {
         const val CLIPBOARD_SETTLE_MS = 180L
+
+        /** More than this many pixels across are not worth sending, even for looking closely. */
+        const val PICTURE_WIDTH = 1920
     }
 }

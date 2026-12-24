@@ -38,6 +38,7 @@ class RemoteScreenTest {
     private var disconnected = 0
     private var wentToDevices = 0
     private var pasted = 0
+    private var openedScreen = 0
 
     private val actions = object : RemoteActions {
         override fun send(event: InputEvent) { sent += event }
@@ -56,7 +57,7 @@ class RemoteScreenTest {
     fun setUp() = noAnimations()
 
     private fun show(state: RemoteUiState) =
-        compose.show { RemoteScreen(state, actions, keyboard, onGoToDevices = { wentToDevices++ }) }
+        compose.show { RemoteScreen(state, actions, keyboard, onGoToDevices = { wentToDevices++ }, onOpenScreen = { openedScreen++ }) }
 
     private fun openTab(label: Int) {
         compose.onNodeWithText(string(label)).performClick()
@@ -84,6 +85,21 @@ class RemoteScreenTest {
         show(Fixtures.remote())
         compose.onNodeWithText("Desk PC").assertIsDisplayed()
         compose.onNodeWithText(string(R.string.devices_latency, 4)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the screen is offered when the PC can show it, and only then`() {
+        show(Fixtures.remoteWithScreen())
+        compose.onNodeWithText(string(R.string.remote_screen)).performClick()
+        assertEquals(1, openedScreen)
+    }
+
+    @Test
+    fun `an older PC, or one over Bluetooth, has no screen to offer`() {
+        assertTrue(!Fixtures.remote().screenAvailable)
+        assertTrue(!Fixtures.remoteWithScreen(ConnectionState.Connected("Desk PC", ConnectionState.Transport.BLUETOOTH)).screenAvailable)
+        show(Fixtures.remote())
+        compose.onNodeWithText(string(R.string.remote_screen)).assertDoesNotExist()
     }
 
     @Test

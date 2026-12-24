@@ -3,6 +3,10 @@ package app.remosa.core.wifi
 import app.remosa.core.host.HostInfo
 import app.remosa.core.host.HostInfoCodec
 import app.remosa.core.media.NowPlayingState
+import app.remosa.core.screen.ScreenCodec
+import app.remosa.core.screen.ScreenCursor
+import app.remosa.core.screen.ScreenInfo
+import app.remosa.core.screen.ScreenTile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -14,6 +18,11 @@ sealed interface ServerMessage {
     data class NowPlaying(val state: NowPlayingState) : ServerMessage
 
     data class Host(val info: HostInfo) : ServerMessage
+
+    // What the PC's screen shows.
+    data class Screen(val info: ScreenInfo) : ServerMessage
+    class Tile(val packet: ScreenTile) : ServerMessage
+    data class Cursor(val cursor: ScreenCursor) : ServerMessage
 }
 
 /**
@@ -22,6 +31,7 @@ sealed interface ServerMessage {
  *  - `[0x80][u16 length][utf-8 text]` clipboard
  *  - `[0x81][flags][i64 position][i64 duration]{[u8 length][utf-8]}x4` now playing
  *  - `[0x82]...` host info (see [HostInfoCodec])
+ *  - `[0x83]...` to `[0x85]...` the screen (see [ScreenCodec])
  *
  * Anything malformed, truncated or unknown yields null and is ignored: a packet
  * that fails to parse must never be able to crash the receive loop.
@@ -39,6 +49,9 @@ object ServerMessages {
             CLIPBOARD_DATA -> parseClipboard(buf, len)
             NOW_PLAYING -> parseNowPlaying(buf, len, nowMs)
             HostInfoCodec.MSG_HOST_INFO -> HostInfoCodec.parse(buf, len)?.let { ServerMessage.Host(it) }
+            ScreenCodec.TILE -> ScreenCodec.parseTile(buf, len)?.let { ServerMessage.Tile(it) }
+            ScreenCodec.INFO -> ScreenCodec.parseInfo(buf, len)?.let { ServerMessage.Screen(it) }
+            ScreenCodec.CURSOR -> ScreenCodec.parseCursor(buf, len)?.let { ServerMessage.Cursor(it) }
             else -> null
         }
     }

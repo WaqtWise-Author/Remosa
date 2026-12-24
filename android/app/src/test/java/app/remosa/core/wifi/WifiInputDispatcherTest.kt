@@ -418,4 +418,17 @@ class WifiInputDispatcherTest {
         val (_, wifi) = connected()
         assertNotNull(wifi.connectionState.value as? ConnectionState.Connected)
     }
+
+    // ── The screen ─────────────────────────────────────────────────────
+
+    @Test
+    fun `a click on the picture takes its place along`() {
+        val (pc, wifi) = connected()
+        wifi.dispatch(InputEvent.ScreenPointer(1, 0.5f, 0.25f, InputEvent.PointerAction.CLICK, InputEvent.Button.RIGHT))
+        wifi.dispatch(InputEvent.ScreenPointer(0, 1f, -0.1f))
+        awaitServer(pc) { pc.receivedOfType(0x16).size == 2 }
+        assertEquals(listOf<Byte>(0x16, 1, 0, 0x80.toByte(), 0, 0x40, 3, 1), pc.receivedOfType(0x16)[0].toList())
+        // The far edge is the last place there is, not the first.
+        assertEquals(listOf<Byte>(0x16, 0, -1, -1, 0, 0, 0, 0), pc.receivedOfType(0x16)[1].toList())
+    }
 }

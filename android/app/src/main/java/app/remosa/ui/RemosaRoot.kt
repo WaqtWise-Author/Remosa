@@ -49,6 +49,7 @@ import app.remosa.R
 import app.remosa.core.input.ConnectionState
 import app.remosa.ui.navigation.Devices
 import app.remosa.ui.navigation.Onboarding
+import app.remosa.ui.navigation.PcScreen
 import app.remosa.ui.navigation.Remote
 import app.remosa.ui.navigation.Scan
 import app.remosa.ui.navigation.Settings
@@ -59,6 +60,7 @@ import app.remosa.ui.screens.onboarding.OnboardingScreen
 import app.remosa.ui.screens.remote.RemoteRoute
 import app.remosa.ui.screens.remote.RemoteViewModel
 import app.remosa.ui.screens.scan.ScanRoute
+import app.remosa.ui.screens.screen.PcScreenRoute
 import app.remosa.ui.screens.settings.AboutScreen
 import app.remosa.ui.screens.settings.LicensesScreen
 import app.remosa.ui.navigation.Licenses
@@ -206,7 +208,14 @@ fun RemosaRoot(
                         )
                     }
                     composable<Remote> {
-                        RemoteRoute(remoteViewModel, onGoToDevices = { navController.navigateToTab(Tab.DEVICES) })
+                        RemoteRoute(
+                            remoteViewModel,
+                            onGoToDevices = { navController.navigateToTab(Tab.DEVICES) },
+                            onOpenScreen = { navController.navigate(PcScreen) },
+                        )
+                    }
+                    composable<PcScreen> {
+                        PcScreenRoute(remoteViewModel, onClose = { navController.popBackStack<PcScreen>(inclusive = true) })
                     }
                     composable<Settings> {
                         SettingsHomeScreen(

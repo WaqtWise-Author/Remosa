@@ -68,6 +68,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - LaunchAction `[10][u8 action]`
  *  - NowPlayingQ  `[11]`
  *  - HostInfoQ    `[12]`
+ *  - ScreenWatch, ScreenStop, ScreenAck: see [app.remosa.core.screen.ScreenCodec]
+ *  - ScreenPointer `[16][u8 monitor][u16 x][u16 y][u8 action][u8 button]`, the place in 65536ths
  */
 class WifiInputDispatcher(
     private val identity: ClientIdentity,
@@ -166,6 +168,14 @@ class WifiInputDispatcher(
                 plain.putShort(event.dy.toInt().coerceIn(-32767, 32767).toShort())
             }
             is InputEvent.MouseButton -> emitButton(event.button, event.pressed)
+            is InputEvent.ScreenPointer -> {
+                plain.put(MSG_SCREEN_POINTER)
+                plain.put(event.monitor.toByte())
+                plain.putShort(part(event.x))
+                plain.putShort(part(event.y))
+                plain.put(event.action.ordinal.toByte())
+                plain.put(event.button.ordinal.toByte())
+            }
             is InputEvent.Scroll -> {
                 plain.put(MSG_SCROLL)
                 plain.putShort(event.delta.toInt().coerceIn(-32767, 32767).toShort())
@@ -227,6 +237,9 @@ class WifiInputDispatcher(
         return true
     }
 
+    /** A fraction in 65536ths. */
+    private fun part(fraction: Float) = (fraction * 65_536).toInt().coerceIn(0, 65_535).toShort()
+
     private fun emitButton(button: InputEvent.Button, pressed: Boolean) {
         plain.put(MSG_MOUSE_BUTTON)
         plain.put(button.ordinal.toByte())
@@ -252,12 +265,14 @@ class WifiInputDispatcher(
         }
     }
 
-    private fun sendSingleByte(link: Link, type: Byte) {
+    private fun sendSingleByte(link: Link, type: Byte) = sendBytes(link, byteArrayOf(type))
+
+    private fun sendBytes(link: Link, message: ByteArray) {
         txExecutor.execute {
             try {
                 if (link.closed) return@execute
                 plain.clear()
-                plain.put(type)
+                plain.put(message)
                 flushPlain(link)
             } catch (t: Throwable) {
                 Log.w(TAG, "query failed: ${t.javaClass.simpleName}")
@@ -268,6 +283,11 @@ class WifiInputDispatcher(
     /** Asks the PC what is playing. The answer arrives through [onServerMessage]. */
     fun queryNowPlaying() {
         link?.let { sendSingleByte(it, MSG_NOW_PLAYING_Q) }
+    }
+
+    /** Sends a message that is encoded already (see [app.remosa.core.screen.ScreenCodec]). */
+    fun sendMessage(message: ByteArray) {
+        link?.let { sendBytes(it, message) }
     }
 
     // ── Connecting ───────────────────────────────────────────────────
@@ -286,7 +306,8 @@ class WifiInputDispatcher(
         try {
             prepareSocket(socket)
             socket.connect(InetSocketAddress(w.host, w.port))
-            socket.receiveBufferSize = 256 * 1024
+            // The PC's screen comes in bursts, which must not be dropped while the phone is busy.
+            socket.receiveBufferSize = 1024 * 1024
             val session = NoiseSession(identity.localStaticPrivateKey())
             return when (session.runHandshake(socket, w.pubkeyBase64, timeoutMs, pairingToken)) {
                 HandshakeResult.ESTABLISHED ->
@@ -613,5 +634,6 @@ class WifiInputDispatcher(
         const val MSG_CLIPBOARD_SET: Byte = 0x0F
         const val MSG_LAUNCH_ACTION: Byte = 0x10
         const val MSG_NOW_PLAYING_Q: Byte = 0x11
+        const val MSG_SCREEN_POINTER: Byte = 0x16
     }
 }

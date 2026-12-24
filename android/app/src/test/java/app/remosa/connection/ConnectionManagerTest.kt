@@ -702,4 +702,30 @@ class ConnectionManagerTest {
         awaitConnected()
         assertTrue("nothing to ask: its key was trusted already", manager.pairing.value !is PairingUiState.ScanInstead)
     }
+
+    // ── The PC's screen ────────────────────────────────────────────────
+
+    @Test
+    fun `the screen is asked for while it is watched, and starts afresh after the connection was lost`() {
+        val pc = server()
+        build(listOf(pairedDevice(pc)))
+        manager.connect(entryFor(pc, paired = true, key = pc.publicKeyBase64))
+        await(what = "the connection") { manager.connectionState.value is ConnectionState.Connected }
+        assertTrue("not before it is wanted", pc.receivedOfType(0x13).isEmpty())
+
+        manager.screen.start(1920)
+        await(what = "the question") { pc.receivedOfType(0x13).isNotEmpty() }
+        val view = pc.receivedOfType(0x13).last()[4]
+        pc.broadcast(byteArrayOf(0x83.toByte(), 1, 0, 96, 0, 64, 0, 32, 0, 0, 1))
+        await(what = "the picture") { manager.screen.view.value.picture?.width == 96 }
+
+        pc.silent = true
+        await(20_000, "the loss") { manager.connectionState.value !is ConnectionState.Connected }
+        pc.silent = false
+        await(20_000, "the new connection") { manager.connectionState.value is ConnectionState.Connected }
+        await(what = "a question for a fresh picture") { pc.receivedOfType(0x13).last()[4] != view }
+
+        manager.screen.stop()
+        await(what = "the end") { pc.receivedOfType(0x14).isNotEmpty() }
+    }
 }

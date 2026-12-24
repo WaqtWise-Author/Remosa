@@ -116,6 +116,18 @@ Needs a real PC with a PIN: none of this can be seen by the automatic tests. If 
 - [ ] While signed in, start something that asks for an administrator: the phone must **not** be able to press *Yes*.
 - [ ] Uninstalling removes the service (`Get-Service RemosaSignIn` finds nothing), `C:\Program Files\Remosa Sign-in` and the firewall rule.
 
+## The PC's screen
+
+- [ ] **Remote → Screen**: the picture appears within a second, text is sharp once nothing moves, and scrolling a page or moving a window is followed without much delay.
+- [ ] Tap, double-tap, press and hold, hold and drag (move a window, select text) and two-finger scroll all happen where the fingers are, also when zoomed in. With display scaling at 125% or 150% too.
+- [ ] Two monitors: the button switches between them, and clicks land on the one that is shown.
+- [ ] The keyboard button: what is typed appears on the PC, and the place that was tapped last is not hidden behind the phone's keyboard.
+- [ ] Lock the PC while watching: the app says so, **Type the PIN** types it (with the sign-in service), and the picture comes back after signing in.
+- [ ] Start something that asks for an administrator: the app says the screen cannot be shown, and the picture comes back afterwards.
+- [ ] Switch Wi-Fi off and on: it reconnects and the picture goes on. Leave the app: Remosa's processor use on the PC drops to nothing within a few seconds.
+- [ ] A second phone is told that another one is watching.
+- [ ] An older phone or PC (without this) still works with this one, without the button.
+
 ## Waking the PC
 
 - [ ] Connect once, put the PC to sleep: within a minute the row says **Off or asleep** and has a **Wake** button.

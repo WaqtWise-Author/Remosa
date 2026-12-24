@@ -12,6 +12,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object Remote
 
+/** The PC's screen, over the whole of the phone's. */
+@Serializable data object PcScreen
+
 @Serializable data object Settings
 
 /** The list of open source libraries and their licenses, opened from the About page. */

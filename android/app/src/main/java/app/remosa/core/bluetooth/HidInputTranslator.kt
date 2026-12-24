@@ -164,7 +164,7 @@ class HidInputTranslator(
             is InputEvent.LaunchAction -> HostProfile.systemChord(event.action)?.let(::tapChord)
 
             // A keyboard and mouse cannot carry the clipboard.
-            InputEvent.ClipboardGet, is InputEvent.ClipboardSet -> Unit
+            InputEvent.ClipboardGet, is InputEvent.ClipboardSet, is InputEvent.ScreenPointer -> Unit
         }
     }
 

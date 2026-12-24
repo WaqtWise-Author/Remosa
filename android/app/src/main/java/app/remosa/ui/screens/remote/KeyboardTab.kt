@@ -69,15 +69,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.remosa.R
 import app.remosa.core.host.HostProfile
 import app.remosa.core.host.ShortcutId
 import app.remosa.core.input.KeyboardSession
-import app.remosa.core.input.TypingBridge
 import app.remosa.ui.components.SectionHeader
 import app.remosa.ui.theme.Haptics
 import app.remosa.ui.theme.Spacing
@@ -115,7 +112,7 @@ private val ShortScreen = 560.dp
  * Typing and keys for the PC.
  *
  * You type with your phone's own keyboard, so autocorrect, swipe typing, voice and every language
- * work, and what you type is sent to the PC ([TypingBridge]). The keys a phone keyboard lacks sit
+ * work, and what you type is sent to the PC ([app.remosa.core.input.TypingBridge]). The keys a phone keyboard lacks sit
  * right above it ([KeyBar]): Esc, Tab, the modifiers, arrows. Shortcuts named for the PC's own
  * operating system fill the rest of the room.
  *
@@ -139,27 +136,20 @@ fun KeyboardTab(
     val pcLayout = ui.chosenPcLayout ?: landscape
     var openPhoneKeyboard by remember { mutableStateOf(false) }
 
-    var field by remember { mutableStateOf(TextFieldValue("")) }
     var live by ui::live
     var hidden by ui::hidden
     var help by remember { mutableStateOf(false) }
 
-    val bridge = remember(keyboard) { TypingBridge(keyboard) }
+    val typing = rememberTypingState(keyboard)
     val focus = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
     // Text typed so far must reach the PC before a key from the bar, or the key arrives ahead of it.
-    val beforeKey: () -> Unit = { bridge.flush(field.text) }
-
-    val onFieldChange: (TextFieldValue) -> Unit = { new ->
-        val composition = new.composition?.let { TypingBridge.Composition(it.start, it.end) }
-        val replacement = bridge.update(new.text, composition)
-        field = if (replacement == null) new else TextFieldValue(replacement, TextRange(replacement.length))
-    }
+    val beforeKey: () -> Unit = typing::flush
 
     val showPcKeyboard = {
-        bridge.flush(field.text)
+        typing.flush()
         keyboardController?.hide()
         focusManager.clearFocus()
         ui.chosenPcLayout = true
@@ -271,11 +261,11 @@ fun KeyboardTab(
                 KeyGrid(keyboard, haptics, compact = short || landscape)
             } else {
                 TypingField(
-                    value = field,
-                    onValueChange = onFieldChange,
+                    value = typing.field,
+                    onValueChange = typing::change,
                     live = live,
                     hidden = hidden,
-                    onBackspaceWithNothingToDelete = bridge::backspaceWithNothingToDelete,
+                    onBackspaceWithNothingToDelete = typing::backspaceWithNothingToDelete,
                     focusRequester = focus,
                     trailing = {
                         IconButton(onClick = { hidden = !hidden }, modifier = Modifier.size(44.dp)) {
@@ -284,12 +274,9 @@ fun KeyboardTab(
                                 contentDescription = stringResource(if (hidden) R.string.keys_show_text else R.string.keys_hide_text),
                             )
                         }
-                        if (field.text.isNotEmpty()) {
+                        if (typing.field.text.isNotEmpty()) {
                             IconButton(
-                                onClick = {
-                                    field = TextFieldValue("")
-                                    bridge.reset()
-                                },
+                                onClick = typing::clear,
                                 modifier = Modifier.size(44.dp),
                             ) {
                                 Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.keys_clear))
@@ -299,7 +286,7 @@ fun KeyboardTab(
                             live = live,
                             onPcKeyboard = showPcKeyboard,
                             onToggleLive = {
-                                bridge.flush(field.text)
+                                typing.flush()
                                 live = !live
                             },
                             onHelp = { help = true },

@@ -18,6 +18,21 @@ sealed interface InputEvent {
     /** Mouse button press or release. */
     data class MouseButton(val button: Button, val pressed: Boolean) : InputEvent
 
+    /**
+     * Puts the pointer at a point of the PC's screen, given as a fraction of the monitor, and does [action] there
+     * (Wi-Fi only). Both travel together, so a click can never land somewhere else because a packet got lost.
+     */
+    data class ScreenPointer(
+        val monitor: Int,
+        val x: Float,
+        val y: Float,
+        val action: PointerAction = PointerAction.MOVE,
+        val button: Button = Button.LEFT,
+    ) : InputEvent
+
+    /** The order is the protocol's. */
+    enum class PointerAction { MOVE, PRESS, RELEASE, CLICK }
+
     /** Vertical scroll in whole wheel notches. Positive = scroll up (content moves down). */
     data class Scroll(val delta: Float) : InputEvent
 

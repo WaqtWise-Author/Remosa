@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,12 +23,18 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import com.github.takahirom.roborazzi.captureRoboImage
 import app.remosa.connection.BluetoothAvailability
 import app.remosa.connection.PairingUiState
 import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.FailureReason
+import app.remosa.core.input.InputEvent
 import app.remosa.core.input.KeyboardSession
+import app.remosa.core.screen.ScreenCursor
+import app.remosa.core.screen.ScreenState
+import app.remosa.core.screen.ScreenView
 import app.remosa.settings.AccentColor
 import app.remosa.connection.WakeState
 import app.remosa.settings.ThemeMode
@@ -41,6 +48,9 @@ import app.remosa.ui.screens.devices.PairingSheetContent
 import app.remosa.ui.screens.onboarding.OnboardingScreen
 import app.remosa.ui.screens.remote.RemoteActions
 import app.remosa.ui.screens.remote.RemoteScreen
+import app.remosa.ui.screens.remote.RemoteUiState
+import app.remosa.ui.screens.screen.PcScreen
+import app.remosa.ui.screens.screen.PcScreenActions
 import app.remosa.ui.screens.settings.AboutScreen
 import app.remosa.ui.screens.settings.AppearanceSettingsScreen
 import app.remosa.ui.screens.settings.ConnectionSettingsScreen
@@ -135,6 +145,52 @@ class ScreenshotTest {
     @Test fun devices_reconnecting() = shot("devices-reconnecting") {
         val state = ConnectionState.Reconnecting("Desk PC", ConnectionState.Transport.WIFI, 2)
         DevicesScreen(Fixtures.devicesList.copy(connection = state, activeId = "KEY-DESK"), DevicesActions.None, onOpenRemote = {}, nowMs = Fixtures.NOW)
+    }
+
+    // ── The PC's screen ──────────────────────────────────────────────
+
+    private val screenActions = object : PcScreenActions {
+        override fun send(event: InputEvent) = Unit
+        override fun watch() = Unit
+        override fun stopWatching() = Unit
+        override fun showMonitor(index: Int) = Unit
+    }
+
+    @Composable
+    private fun Screen(view: ScreenView, state: RemoteUiState = Fixtures.remoteWithScreen()) =
+        PcScreen(state, view, ScreenCursor(1, true, 0.45f, 0.4f), screenActions, KeyboardSession {}, onClose = {})
+
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    @Test fun screen_landscape() = shot("screen-landscape") { Screen(Fixtures.screen(monitors = 2)) }
+
+    @Test fun screen_portrait() = shot("screen-portrait") { Screen(Fixtures.screen(picture = Fixtures.desktop(1080, 1920))) }
+
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    @Test fun screen_zoomed() = shot("screen-zoomed", interact = {
+        compose.onNodeWithContentDescription("The screen of Desk PC").performTouchInput {
+            pinch(center - Offset(40f, 0f), center - Offset(200f, 0f), center + Offset(40f, 0f), center + Offset(200f, 0f))
+        }
+        compose.waitForIdle()
+    }) { Screen(Fixtures.screen()) }
+
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    @Test fun screen_typing() = shot("screen-typing", interact = {
+        compose.onNodeWithContentDescription("Keyboard").performClick()
+    }) { Screen(Fixtures.screen()) }
+
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    @Test fun screen_locked() = shot("screen-locked") { Screen(Fixtures.screen(ScreenState.LOCKED)) }
+
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    @Test fun screen_waiting() = shot("screen-waiting") { Screen(ScreenView(watching = true)) }
+
+    @Test fun remote_with_screen() = shot("remote-with-screen") {
+        RemoteScreen(Fixtures.remoteWithScreen(), RemoteActions.None, KeyboardSession {}, onGoToDevices = {})
+    }
+
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    @Test fun remote_with_screen_landscape() = shot("remote-with-screen-landscape") {
+        RemoteScreen(Fixtures.remoteWithScreen(), RemoteActions.None, KeyboardSession {}, onGoToDevices = {})
     }
 
     @Test fun pairing_verify() = shot("pairing-verify") { SheetOver { PairingSheetContent(Fixtures.verify, {}, {}, {}) } }

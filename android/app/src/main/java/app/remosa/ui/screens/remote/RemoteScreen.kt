@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
@@ -28,13 +29,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -94,6 +99,7 @@ enum class RemoteMode(val icon: ImageVector, val label: Int) {
 fun RemoteRoute(
     viewModel: RemoteViewModel,
     onGoToDevices: () -> Unit,
+    onOpenScreen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -124,6 +130,7 @@ fun RemoteRoute(
         keyboard = viewModel.keyboard,
         snackbar = snackbar,
         onGoToDevices = onGoToDevices,
+        onOpenScreen = onOpenScreen,
         modifier = modifier,
     )
 }
@@ -136,6 +143,7 @@ fun RemoteScreen(
     keyboard: KeyboardSession,
     onGoToDevices: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenScreen: () -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     var mode by rememberSaveable { mutableStateOf(RemoteMode.PAD) }
@@ -193,7 +201,7 @@ fun RemoteScreen(
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         ConnectionChip(state.connection, compact = true, onClick = { details = true })
-                        ModeRail(mode, onSelect = { mode = it })
+                        ModeRail(mode, onSelect = { mode = it }, onOpenScreen = onOpenScreen.takeIf { state.screenAvailable })
                     }
                     content(
                         Modifier
@@ -219,6 +227,12 @@ fun RemoteScreen(
                         // The chip is as wide as its words, not as wide as the screen.
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             ConnectionChip(state.connection, compact = false, onClick = { details = true })
+                        }
+                        if (state.screenAvailable) {
+                            FilledTonalButton(onClick = onOpenScreen, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+                                Icon(Icons.Rounded.DesktopWindows, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                                Text(stringResource(R.string.remote_screen), Modifier.padding(start = ButtonDefaults.IconSpacing))
+                            }
                         }
                         if (mode == RemoteMode.PAD && state.connected) {
                             IconButton(onClick = { gestures = true }) {
@@ -356,27 +370,32 @@ private fun ModeSwitcher(mode: RemoteMode, onSelect: (RemoteMode) -> Unit) {
 
 /** The vertical equivalent for landscape, where height is precious. */
 @Composable
-private fun ModeRail(mode: RemoteMode, onSelect: (RemoteMode) -> Unit) {
+private fun ModeRail(mode: RemoteMode, onSelect: (RemoteMode) -> Unit, onOpenScreen: (() -> Unit)?) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
         for (item in RemoteMode.values()) {
             val selected = mode == item
-            Surface(
-                onClick = { onSelect(item) },
-                shape = MaterialTheme.shapes.large,
-                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                modifier = Modifier
-                    .width(72.dp)
-                    .semantics { role = Role.Tab; this.selected = selected },
-            ) {
-                Column(
-                    Modifier.padding(vertical = Spacing.sm),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-                ) {
-                    Icon(item.icon, contentDescription = null)
-                    Text(stringResource(item.label), style = MaterialTheme.typography.labelMedium)
-                }
-            }
+            RailItem(
+                item.icon, item.label, onClick = { onSelect(item) },
+                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                modifier = Modifier.semantics { role = Role.Tab; this.selected = selected },
+            )
+        }
+        if (onOpenScreen != null) {
+            RailItem(Icons.Rounded.DesktopWindows, R.string.remote_screen, onOpenScreen, MaterialTheme.colorScheme.surfaceContainerHigh)
+        }
+    }
+}
+
+@Composable
+private fun RailItem(icon: ImageVector, label: Int, onClick: () -> Unit, color: Color, modifier: Modifier = Modifier) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = color, modifier = modifier.width(72.dp)) {
+        Column(
+            Modifier.padding(vertical = Spacing.sm),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+        ) {
+            Icon(icon, contentDescription = null)
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
         }
     }
 }

@@ -152,26 +152,32 @@ impl Phone {
         let deadline = Instant::now() + Duration::from_secs(10);
         while !done(self) {
             assert!(Instant::now() < deadline, "never: {what}");
-            let Ok((_, message)) = self.inbox.recv_timeout(Duration::from_millis(20)) else {
-                continue;
-            };
-            match message {
-                ServerMessage::ScreenInfo(info) => {
-                    if self.info.map(|before| before.stream) != Some(info.stream) {
-                        self.parts.clear();
-                        self.tiles.clear();
-                    }
-                    self.info = Some(info);
-                }
-                ServerMessage::ScreenTile(tile) => {
-                    if self.info.is_some_and(|info| info.stream == tile.stream) {
-                        self.tile(tile);
-                    }
-                }
-                ServerMessage::ScreenCursor(cursor) => self.cursor = Some(cursor),
-                other => panic!("{other:?}"),
-            }
+            self.take();
         }
+    }
+
+    /// Takes in the next message, if one comes soon, and says whether it did.
+    fn take(&mut self) -> bool {
+        let Ok((_, message)) = self.inbox.recv_timeout(Duration::from_millis(20)) else {
+            return false;
+        };
+        match message {
+            ServerMessage::ScreenInfo(info) => {
+                if self.info.map(|before| before.stream) != Some(info.stream) {
+                    self.parts.clear();
+                    self.tiles.clear();
+                }
+                self.info = Some(info);
+            }
+            ServerMessage::ScreenTile(tile) => {
+                if self.info.is_some_and(|info| info.stream == tile.stream) {
+                    self.tile(tile);
+                }
+            }
+            ServerMessage::ScreenCursor(cursor) => self.cursor = Some(cursor),
+            other => panic!("{other:?}"),
+        }
+        true
     }
 
     /// The colour of a pixel of the picture, as blue, green, red.
@@ -231,12 +237,16 @@ fn a_screen_at_rest_becomes_sharp_and_then_nothing_is_sent() {
     phone.until("sharp tiles", |phone| {
         phone.tiles.values().all(|t| sharp(t))
     });
-    // One that was sent twice may still come.
-    std::thread::sleep(Duration::from_millis(100));
-    phone.until("silence", |phone| phone.inbox.try_recv().is_err());
-    std::thread::sleep(Duration::from_millis(400));
-    let after: Vec<_> = phone.inbox.try_iter().collect();
-    assert!(after.is_empty(), "{after:?}");
+    // One that was sent twice may still come. Well within the time that one question lasts, though, it is quiet.
+    phone.watch(WISH);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut quiet = Instant::now();
+    while quiet.elapsed() < Duration::from_millis(400) {
+        if phone.take() {
+            quiet = Instant::now();
+        }
+        assert!(Instant::now() < deadline, "it never stops sending");
+    }
 }
 
 /// Whether a JPEG has its colours at full resolution.
