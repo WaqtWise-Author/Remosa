@@ -34,7 +34,7 @@ open = "5"
 tray-icon = { version = "0.26", default-features = false }
 tao = "0.37"
 # A message box, for errors, since a program without a console has nowhere to print them.
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101", features = ["Win32_UI_WindowsAndMessaging"] }
 
 # Gives the program its icon and version information. The build script runs on the machine that builds.
 [target.'cfg(windows)'.build-dependencies]
