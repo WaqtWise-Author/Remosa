@@ -142,6 +142,8 @@ pub fn apply(
         | ClientMessage::ScreenStop
         | ClientMessage::ScreenAck { .. }
         | ClientMessage::NowPlayingQuery
+        | ClientMessage::FilesList { .. }
+        | ClientMessage::FileOpen { .. }
         | ClientMessage::HostInfoQuery => return None,
     })
 }

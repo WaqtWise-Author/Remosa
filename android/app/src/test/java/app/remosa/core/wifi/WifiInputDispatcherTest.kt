@@ -45,7 +45,7 @@ class WifiInputDispatcherTest {
 
     private val quick = WifiInputDispatcher.Timing(
         firstAttemptMs = 400, secondAttemptMs = 400, reconnectAttemptMs = 400,
-        tickMs = 20, diagnosisAttempts = 2, diagnosisTimeoutMs = 150,
+        tickMs = 20, hearWithinMs = 500, diagnosisAttempts = 2, diagnosisTimeoutMs = 150,
     )
 
     @After
@@ -64,11 +64,13 @@ class WifiInputDispatcherTest {
         giveUpAfterMs: Long = 600,
         monitor: () -> LivenessMonitor = { LivenessMonitor(pingIntervalMs = 40, degradedAfterMs = 150, lostAfterMs = 400) },
         localNetworks: LocalNetworks = LocalNetworks { emptyList() },
+        whenHeard: suspend (ConnectionTarget.Wifi, Long) -> ConnectionTarget.Wifi = { pc, _ -> pc },
     ) = WifiInputDispatcher(
         identity = identity,
         scope = scope,
         reconnectPolicy = ReconnectPolicy(baseDelayMs = 30, maxDelayMs = 100, giveUpAfterMs = giveUpAfterMs),
         timing = quick,
+        whenHeard = whenHeard,
         newMonitor = monitor,
         onServerMessage = { received += it },
         localNetworks = localNetworks,
@@ -344,6 +346,62 @@ class WifiInputDispatcherTest {
         val failed = wifi.awaitState(timeoutMs = 5000) { it is ConnectionState.Failed } as ConnectionState.Failed
         assertEquals(FailureReason.CONNECTION_LOST, failed.reason)
         assertEquals("Test PC", failed.deviceName)
+    }
+
+    @Test
+    fun `a PC that went quiet is sent nothing until it is heard from again`() {
+        val heard = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val pc = server()
+        val wifi = dispatcher(giveUpAfterMs = 5_000, whenHeard = { it, _ -> heard.await(); it })
+        runBlocking { wifi.connectTo(target(pc)) }
+        pc.silent = true
+        wifi.awaitState { it is ConnectionState.Reconnecting }
+        Thread.sleep(60)
+        val before = pc.datagrams.get()
+        repeat(5) { wifi.dispatch(InputEvent.Click) }
+        wifi.verifyNow()
+        Thread.sleep(200)
+        assertEquals("nothing may be sent to it", before, pc.datagrams.get())
+
+        pc.silent = false
+        heard.complete(Unit)
+        wifi.awaitState { it is ConnectionState.Connected }
+    }
+
+    @Test
+    fun `a PC that is not heard from is taken to be asleep`() {
+        val pc = server()
+        val phone = LocalNetworks { listOf(LocalNetwork("192.168.1.7", 24)) }
+        val wifi = dispatcher(giveUpAfterMs = 60_000, localNetworks = phone, whenHeard = { _, _ -> kotlinx.coroutines.awaitCancellation() })
+        runBlocking { wifi.connectTo(target(pc)) }
+        pc.silent = true
+        val failed = wifi.awaitState(timeoutMs = 5_000) { it is ConnectionState.Failed } as ConnectionState.Failed
+        assertEquals(FailureReason.ASLEEP, failed.reason)
+    }
+
+    @Test
+    fun `a phone that is on no network does not say that the PC sleeps`() {
+        val pc = server()
+        val wifi = dispatcher(giveUpAfterMs = 60_000, whenHeard = { _, _ -> kotlinx.coroutines.awaitCancellation() })
+        runBlocking { wifi.connectTo(target(pc)) }
+        pc.silent = true
+        val failed = wifi.awaitState(timeoutMs = 5_000) { it is ConnectionState.Failed } as ConnectionState.Failed
+        assertEquals(FailureReason.CONNECTION_LOST, failed.reason)
+    }
+
+    @Test
+    fun `a PC that says it is going to sleep is left alone from then on`() {
+        val (pc, wifi) = connected()
+        pc.broadcast(byteArrayOf(0x86.toByte()))
+        val failed = wifi.awaitState { it is ConnectionState.Failed } as ConnectionState.Failed
+        assertEquals(FailureReason.ASLEEP, failed.reason)
+        assertEquals("Test PC", failed.deviceName)
+        Thread.sleep(60)
+        val before = pc.datagrams.get()
+        wifi.dispatch(InputEvent.Click)
+        wifi.verifyNow()
+        Thread.sleep(300)
+        assertEquals("nothing may be sent to it", before, pc.datagrams.get())
     }
 
     @Test

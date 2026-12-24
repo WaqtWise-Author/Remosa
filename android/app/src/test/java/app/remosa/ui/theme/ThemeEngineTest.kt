@@ -80,16 +80,23 @@ class ThemeEngineTest {
     }
 
     @Test
-    fun `surface containers step up in lightness in the right direction`() {
+    fun `keys stand up from the body and the row of pages is cut into it`() {
         for ((name, dark, seed) in everyScheme()) {
             val r = ThemeEngine.scheme(seed, dark)
-            val steps = listOf(
-                r.surfaceContainerLowest, r.surfaceContainerLow, r.surfaceContainer,
-                r.surfaceContainerHigh, r.surfaceContainerHighest,
-            ).map { ColorMath.luminance(it) }
-            // Dark themes get lighter as a surface is raised; light themes get darker.
-            val ordered = if (dark) steps.zipWithNext().all { (a, b) -> b > a } else steps.zipWithNext().all { (a, b) -> b < a }
-            assertTrue("${label(name, dark)}: $steps", ordered)
+            val (cut, body, key) = listOf(r.surfaceContainerHighest, r.surface, r.surfaceContainerHigh).map { ColorMath.luminance(it) }
+            assertTrue("${label(name, dark)}: $cut $body $key", cut < body && body < key)
+        }
+    }
+
+    @Test
+    fun `what is on is vivid, in the hue of the accent, and its label is readable`() {
+        for ((name, dark, seed) in everyScheme()) {
+            val extended = ThemeEngine.extended(seed, dark)
+            val signal = ColorMath.toOklch(extended.signal)
+            assertTrue("${label(name, dark)} hue ${signal.h}", ColorMath.hueDistance(ColorMath.toOklch(seed).h, signal.h) <= 10.0)
+            assertTrue("${label(name, dark)} chroma ${signal.c}", signal.c >= 0.11)
+            val ratio = ColorMath.contrast(extended.onSignal, extended.signal)
+            assertTrue("${label(name, dark)} label $ratio", ratio >= 4.5)
         }
     }
 

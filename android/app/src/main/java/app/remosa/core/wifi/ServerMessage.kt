@@ -1,5 +1,8 @@
 package app.remosa.core.wifi
 
+import app.remosa.core.files.FileCodec
+import app.remosa.core.files.FileOpened
+import app.remosa.core.files.FilesPage
 import app.remosa.core.host.HostInfo
 import app.remosa.core.host.HostInfoCodec
 import app.remosa.core.media.NowPlayingState
@@ -19,10 +22,17 @@ sealed interface ServerMessage {
 
     data class Host(val info: HostInfo) : ServerMessage
 
+    /** The PC is about to sleep: anything sent to it from now on might wake it. */
+    data object GoingToSleep : ServerMessage
+
     // What the PC's screen shows.
     data class Screen(val info: ScreenInfo) : ServerMessage
     class Tile(val packet: ScreenTile) : ServerMessage
     data class Cursor(val cursor: ScreenCursor) : ServerMessage
+
+    // What is in the PC's folders.
+    data class Files(val page: FilesPage) : ServerMessage
+    data class Opened(val file: FileOpened) : ServerMessage
 }
 
 /**
@@ -32,6 +42,8 @@ sealed interface ServerMessage {
  *  - `[0x81][flags][i64 position][i64 duration]{[u8 length][utf-8]}x4` now playing
  *  - `[0x82]...` host info (see [HostInfoCodec])
  *  - `[0x83]...` to `[0x85]...` the screen (see [ScreenCodec])
+ *  - `[0x86]` going to sleep
+ *  - `[0x87]...` and `[0x88]...` files (see [FileCodec])
  *
  * Anything malformed, truncated or unknown yields null and is ignored: a packet
  * that fails to parse must never be able to crash the receive loop.
@@ -39,6 +51,7 @@ sealed interface ServerMessage {
 object ServerMessages {
     const val CLIPBOARD_DATA: Byte = 0x80.toByte()
     const val NOW_PLAYING: Byte = 0x81.toByte()
+    const val GOING_TO_SLEEP: Byte = 0x86.toByte()
 
     private const val NOW_PLAYING_FIXED = 1 + 1 + 8 + 8
     private const val FLAG_PLAYING = 0x01
@@ -52,6 +65,9 @@ object ServerMessages {
             ScreenCodec.TILE -> ScreenCodec.parseTile(buf, len)?.let { ServerMessage.Tile(it) }
             ScreenCodec.INFO -> ScreenCodec.parseInfo(buf, len)?.let { ServerMessage.Screen(it) }
             ScreenCodec.CURSOR -> ScreenCodec.parseCursor(buf, len)?.let { ServerMessage.Cursor(it) }
+            FileCodec.PAGE -> FileCodec.parsePage(buf, len)?.let { ServerMessage.Files(it) }
+            FileCodec.OPENED -> FileCodec.parseOpened(buf, len)?.let { ServerMessage.Opened(it) }
+            GOING_TO_SLEEP -> ServerMessage.GoingToSleep
             else -> null
         }
     }

@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +17,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import app.remosa.R
 import app.remosa.platform.LocalPlatformActions
+import app.remosa.ui.components.PrimaryButton
+import app.remosa.ui.components.StateSwitch
 import app.remosa.ui.theme.Spacing
 import app.remosa.update.InstallSource
 import app.remosa.update.Problem
@@ -77,7 +77,7 @@ fun UpdateSection(ui: UpdateUi, actions: UpdateActions, modifier: Modifier = Mod
             is UpdateState.Available ->
                 if (ui.canInstall && state.apk != null) InstallButton(R.string.updates_install, actions::install)
             is UpdateState.NeedsPermission -> {
-                Button(onClick = platform::openInstallPermissionSettings, modifier = Modifier.fillMaxWidth()) {
+                PrimaryButton(onClick = platform::openInstallPermissionSettings, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.updates_allow))
                 }
                 OutlinedButton(onClick = actions::install, modifier = Modifier.fillMaxWidth()) {
@@ -110,14 +110,14 @@ fun UpdateSection(ui: UpdateUi, actions: UpdateActions, modifier: Modifier = Mod
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = ui.checkAutomatically, onCheckedChange = null)
+            StateSwitch(ui.checkAutomatically)
         }
     }
 }
 
 @Composable
 private fun InstallButton(label: Int, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(stringResource(label)) }
+    PrimaryButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(stringResource(label)) }
 }
 
 /** One line on what is known. */

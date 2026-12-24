@@ -44,6 +44,12 @@ enum class FailureReason {
     /** No answer: the PC is off, the Remosa app is not running, or it is on another network. */
     UNREACHABLE,
 
+    /**
+     * Nothing is heard from the PC, or it said that it is going to sleep. Nothing is sent to it: only the Wake
+     * button may do that, since anything that reaches a sleeping PC might wake it.
+     */
+    ASLEEP,
+
     /** The PC is there but has not paired this phone, and is not open to new devices. */
     NOT_PAIRED,
 

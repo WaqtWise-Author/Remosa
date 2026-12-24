@@ -104,7 +104,9 @@ sealed interface InputEvent {
         BROWSER,
         FILE_MANAGER,
         TASK_MANAGER,
-        SCREENSHOT
+        SCREENSHOT,
+        /** Closes the media player if one is open, otherwise the window in front. Never the desktop. */
+        CLOSE_WINDOW,
     }
 
     /**

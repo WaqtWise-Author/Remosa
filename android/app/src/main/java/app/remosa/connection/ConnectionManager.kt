@@ -23,6 +23,7 @@ import app.remosa.core.input.InputDispatcher
 import app.remosa.core.input.InputEvent
 import app.remosa.core.media.NowPlayingClient
 import app.remosa.core.media.NowPlayingState
+import app.remosa.core.files.FilesClient
 import app.remosa.core.screen.ScreenClient
 import app.remosa.core.trust.DeviceEntry
 import app.remosa.core.trust.DeviceList
@@ -48,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +62,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -117,6 +120,7 @@ class ConnectionManager internal constructor(
         timing = wifiTiming,
         onServerMessage = { onServerMessage(it) },
         localNetworks = localNetworks,
+        whenHeard = ::whenHeard,
     )
     private val bluetooth = BluetoothInputDispatcher(hid)
 
@@ -177,6 +181,11 @@ class ConnectionManager internal constructor(
     /** Watches the PC's screen, while something shows it. */
     val screen = ScreenClient(CoroutineScope(SupervisorJob() + Dispatchers.Default), send = wifi::sendMessage)
 
+    private val filesScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Looks through the PC's folders. */
+    val files = FilesClient(filesScope, send = wifi::sendMessage)
+
     // ── Internal bookkeeping ─────────────────────────────────────────
 
     private var connectJob: Job? = null
@@ -185,6 +194,7 @@ class ConnectionManager internal constructor(
     private var discoveryWanted = false
     private var autoConnectDone = false
     private var userDisconnected = false
+    private var onScreen = true
 
     init {
         scope.launch(Dispatchers.IO) {
@@ -196,6 +206,7 @@ class ConnectionManager internal constructor(
         }
         observeConnectionState()
         observeAutoConnect()
+        observeReturn()
         observeNetwork()
         scope.launch { bluetooth.untypeableCharacters.collect { _notices.tryEmit(Notice.UntypeableText(it)) } }
     }
@@ -205,12 +216,28 @@ class ConnectionManager internal constructor(
     /** Start looking for PCs. Call while the device list is on screen. */
     fun startDiscovery() {
         discoveryWanted = true
-        discovery.start()
+        updateDiscovery()
     }
 
     fun stopDiscovery() {
         discoveryWanted = false
-        discovery.stop()
+        updateDiscovery()
+    }
+
+    /** Listens while the device list is on screen, and while a PC that went quiet or sleeps may come back. */
+    private fun updateDiscovery() {
+        val waiting = when (val state = wifi.connectionState.value) {
+            is ConnectionState.Reconnecting -> true
+            is ConnectionState.Failed -> onScreen && !userDisconnected && state.reason in COMES_BACK
+            else -> false
+        }
+        if (discoveryWanted || waiting) discovery.start() else discovery.stop()
+    }
+
+    /** Waits until discovery hears [pc] after [sinceMs]; returns where it is now. */
+    private suspend fun whenHeard(pc: ConnectionTarget.Wifi, sinceMs: Long): ConnectionTarget.Wifi {
+        val seen = discovery.servers.mapNotNull { servers -> servers.firstOrNull { it.publicKey == pc.pubkeyBase64 && it.lastSeenMs >= sinceMs } }.first()
+        return pc.copy(host = seen.host, port = seen.port)
     }
 
     /** Look again right now, including a sweep of the local subnet. */
@@ -221,8 +248,27 @@ class ConnectionManager internal constructor(
     /**
      * Connect to a PC from the device list. A paired PC connects straight away; a new
      * one first goes through key verification.
+     *
+     * A PC that sleeps is not contacted, because that might wake it, and only [wake] may. It is said to be asleep, and
+     * connected to once it is heard again.
      */
     fun connect(entry: DeviceEntry) {
+        val now = devices.value.firstOrNull { it.id == entry.id } ?: entry
+        if (now.canWake && now.publicKey != null) {
+            // Nor is a connection that works given up for one that cannot be made.
+            if (connectionState.value is ConnectionState.Connected) return
+            retry = { connect(entry) }
+            beginAttempt()
+            bluetooth.disconnect()
+            _activeTransport.value = ConnectionState.Transport.WIFI
+            _activeId.value = now.publicKey
+            wifi.reportAsleep(ConnectionTarget.Wifi(now.host, now.port, now.publicKey, now.name))
+        } else {
+            contact(entry)
+        }
+    }
+
+    private fun contact(entry: DeviceEntry) {
         retry = { connect(entry) }
         beginAttempt()
         connectJob = scope.launch {
@@ -529,7 +575,7 @@ class ConnectionManager internal constructor(
                 _wake.value = WakeState.NoAnswer(entry)
             } else {
                 _wake.value = null
-                connect(back)
+                contact(back)
             }
         }
     }
@@ -600,8 +646,16 @@ class ConnectionManager internal constructor(
 
     /** Called when the app comes to the foreground: check at once that the PC is still there. */
     fun onAppForegrounded() {
+        onScreen = true
+        updateDiscovery()
         wifi.verifyNow()
         refreshBluetooth()
+    }
+
+    /** Called when the app is no longer on screen: listening for a sleeping PC costs battery. */
+    fun onAppBackgrounded() {
+        onScreen = false
+        updateDiscovery()
     }
 
     /** Start or stop asking the PC what is playing (only while that is on screen). */
@@ -640,15 +694,23 @@ class ConnectionManager internal constructor(
             is ServerMessage.Tile -> screen.onTile(message.packet)
             is ServerMessage.Screen -> screen.onInfo(message.info)
             is ServerMessage.Cursor -> screen.onCursor(message.cursor)
-            is ServerMessage.Host -> Unit // handled by the dispatcher
+            is ServerMessage.Files -> files.onPage(message.page)
+            is ServerMessage.Opened -> files.onOpened(message.file)
+            is ServerMessage.Host, ServerMessage.GoingToSleep -> Unit // handled by the dispatcher
         }
     }
 
     /** Wi-Fi radio locks, the background notification and now-playing follow the connection. */
     private fun observeConnectionState() {
         scope.launch {
-            connectionState.map { it is ConnectionState.Connected }.distinctUntilChanged().collect { if (it) screen.reconnected() }
+            connectionState.map { it is ConnectionState.Connected }.distinctUntilChanged().collect {
+                if (it) {
+                    screen.reconnected()
+                    files.reconnected()
+                }
+            }
         }
+        scope.launch { activeId.collect { files.forget() } }
         scope.launch {
             combine(connectionState, prefs.map { it.keepConnectionAlive }.distinctUntilChanged()) { state, keepAlive ->
                 state to keepAlive
@@ -685,6 +747,20 @@ class ConnectionManager internal constructor(
         }
     }
 
+    /** A PC that went to sleep, or was lost, is connected to again when it is heard on the network. */
+    private fun observeReturn() {
+        scope.launch { wifi.connectionState.collect { updateDiscovery() } }
+        scope.launch {
+            combine(wifi.connectionState, discovery.servers, ::Pair).collect { (state, servers) ->
+                if (state !is ConnectionState.Failed || state.reason !in COMES_BACK || userDisconnected) return@collect
+                if (_activeTransport.value != ConnectionState.Transport.WIFI) return@collect
+                val heard = servers.firstOrNull { it.publicKey == _activeId.value && it.lastSeenMs >= wifi.failedAtMs } ?: return@collect
+                val entry = devices.value.firstOrNull { it.id == _activeId.value } ?: return@collect
+                contact(entry.copy(host = heard.host, port = heard.port, online = true))
+            }
+        }
+    }
+
     /** A Wi-Fi network appearing or disappearing is the cue to check the link now. */
     private fun observeNetwork() {
         val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
@@ -709,6 +785,7 @@ class ConnectionManager internal constructor(
         discovery.stop()
         nowPlaying.shutdown()
         screen.shutdown()
+        filesScope.cancel()
         hid.cleanup()
         wifi.shutdown()
         wifiPerformance.release()
@@ -718,6 +795,9 @@ class ConnectionManager internal constructor(
         private const val TAG = "ConnectionManager"
         private const val OS_WAIT_MS = 4_000L
 
+        /** The ways of losing a PC after which it is worth listening for it. */
+        private val COMES_BACK = setOf(FailureReason.ASLEEP, FailureReason.CONNECTION_LOST)
+
         /** How long to wait for discovery to show a PC whose QR code gave no address that answered. */
         private const val DISCOVERY_WAIT_MS = 4_000L
 
@@ -725,11 +805,11 @@ class ConnectionManager internal constructor(
 
         fun getInstance(app: Application): ConnectionManager =
             INSTANCE ?: synchronized(this) {
-                INSTANCE ?: ConnectionManager(
-                    app = app,
-                    store = LazyTrustStore { PairingStore.get(app) },
-                    discovery = DiscoveryService(app, LanNetworks(app)),
-                ).also { INSTANCE = it }
+                INSTANCE ?: LazyTrustStore { PairingStore.get(app) }.let { store ->
+                    // Only those that can be woken: any other is found by asking it, as before.
+                    val mayBeAsleep = { store.all().filter { it.wakeAddresses.isNotEmpty() }.mapTo(HashSet()) { it.host } }
+                    ConnectionManager(app, store, DiscoveryService(app, LanNetworks(app), mayBeAsleep))
+                }.also { INSTANCE = it }
             }
     }
 }

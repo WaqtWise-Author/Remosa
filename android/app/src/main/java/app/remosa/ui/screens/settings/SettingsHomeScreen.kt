@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.remosa.R
 import app.remosa.ui.components.NavigationRow
+import app.remosa.ui.components.Panel
 import androidx.compose.foundation.layout.padding
 
 /** Where the settings pages are listed. */
@@ -34,16 +35,18 @@ fun SettingsHomeScreen(
     var confirmReset by remember { mutableStateOf(false) }
     SettingsScaffold(title = stringResource(R.string.settings_title), onBack = null, modifier = modifier) {
         Column {
-            NavigationRow(Icons.Rounded.Mouse, stringResource(R.string.settings_touchpad), stringResource(R.string.settings_touchpad_subtitle), { onOpen(SettingsPage.TOUCHPAD) })
-            NavigationRow(Icons.Rounded.Wifi, stringResource(R.string.settings_connection), stringResource(R.string.settings_connection_subtitle), { onOpen(SettingsPage.CONNECTION) })
-            NavigationRow(Icons.Rounded.Palette, stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_subtitle), { onOpen(SettingsPage.APPEARANCE) })
-            NavigationRow(Icons.Rounded.Security, stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_subtitle), { onOpen(SettingsPage.PRIVACY) })
-            NavigationRow(
-                Icons.Rounded.Info,
-                stringResource(R.string.settings_about),
-                stringResource(if (updateAvailable) R.string.settings_about_update_available else R.string.settings_about_subtitle),
-                { onOpen(SettingsPage.ABOUT) },
-            )
+            Panel {
+                NavigationRow(Icons.Rounded.Mouse, stringResource(R.string.settings_touchpad), stringResource(R.string.settings_touchpad_subtitle), { onOpen(SettingsPage.TOUCHPAD) })
+                NavigationRow(Icons.Rounded.Wifi, stringResource(R.string.settings_connection), stringResource(R.string.settings_connection_subtitle), { onOpen(SettingsPage.CONNECTION) })
+                NavigationRow(Icons.Rounded.Palette, stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_subtitle), { onOpen(SettingsPage.APPEARANCE) })
+                NavigationRow(Icons.Rounded.Security, stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_subtitle), { onOpen(SettingsPage.PRIVACY) })
+                NavigationRow(
+                    Icons.Rounded.Info,
+                    stringResource(R.string.settings_about),
+                    stringResource(if (updateAvailable) R.string.settings_about_update_available else R.string.settings_about_subtitle),
+                    { onOpen(SettingsPage.ABOUT) },
+                )
+            }
             TextButton(onClick = { confirmReset = true }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
                 Text(stringResource(R.string.settings_reset))
             }

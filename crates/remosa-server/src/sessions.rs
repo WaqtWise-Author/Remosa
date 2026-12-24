@@ -4,10 +4,12 @@
 //! This module is pure bookkeeping (no sockets, no clock of its own), so every
 //! rule here is covered by plain unit tests.
 
+use crate::files::PhoneFiles;
 use remosa_crypto::NoiseTransport;
 use remosa_protocol::{ClientMessage, MouseButtonKind, PointerAction};
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -96,6 +98,7 @@ pub struct Session {
     pub client_pubkey: [u8; 32],
     pub last_seen: Instant,
     pub held: HeldInputs,
+    pub files: Arc<PhoneFiles>,
 }
 
 impl Session {
@@ -105,6 +108,7 @@ impl Session {
             client_pubkey,
             last_seen: now,
             held: HeldInputs::default(),
+            files: Arc::default(),
         }
     }
 }
@@ -133,6 +137,10 @@ impl SessionTable {
 
     pub fn contains(&self, addr: &SocketAddr) -> bool {
         self.sessions.contains_key(addr)
+    }
+
+    pub fn addresses(&self) -> Vec<SocketAddr> {
+        self.sessions.keys().copied().collect()
     }
 
     pub fn get(&self, addr: &SocketAddr) -> Option<&Session> {

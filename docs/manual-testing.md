@@ -58,18 +58,18 @@ The Keys tab is mostly about how it behaves with the phone's own keyboard, which
 - [ ] Hold *Win* alone for half a second: the Start menu opens.
 - [ ] *Fn* shows F1 to F12, Page Up and Down, Insert and Print Screen. Sliding that row presses no key by accident.
 - [ ] Holding an arrow key on the bar repeats on the PC. Letting go stops it.
-- [ ] Menu → *PC keyboard*: letters, digits, punctuation, F1 to F12, the editing keys and arrows fit with nothing to scroll sideways. A touch between two keys always presses one of them. Hold *Win* with one finger and tap `2` with another: Win+2. With *Shift* on, the keys show their shifted symbols. The choice is kept when you switch to the Pad and back.
-- [ ] Held sideways, the PC keyboard is shown by itself, with the shortcuts in a row above it.
+- [ ] The Keyboard page: letters, digits, punctuation, F1 to F12, the editing keys and arrows fit with nothing to scroll sideways. A touch between two keys always presses one of them. Hold *Win* with one finger and tap `2` with another: Win+2. With *Shift* on, the keys show their shifted symbols.
+- [ ] Held sideways, the PC keyboard is shown by itself.
 - [ ] Leave *Ctrl* on and open the Pad: a *Ctrl + …* pill shows above the pad, and tapping it lets go.
-- [ ] Shortcut chips (Copy, Paste, Undo, Switch app ...) do the right thing.
+- [ ] Commands page: the shortcuts (Copy, Paste, Undo, Switch app ...) do the right thing.
 - [ ] *Choose* adds and removes shortcuts, and they are the same after the app is closed and opened again.
 - [ ] *Paste from phone* puts the phone's clipboard text on the PC. *Copy from PC* brings the PC's back.
 
 ## Media and actions
 
-- [ ] Play/pause, next and previous control a media player on the PC.
+- [ ] With a video open in MPC-HC: play/pause, next and previous, *Rewind* and *Forward* (also held), *Full screen* on and off.
+- [ ] *Close window* closes MPC-HC, also when another window is in front of it. Without MPC-HC it closes the window in front. With no window open nothing happens; Windows must **not** ask whether to shut down.
 - [ ] Volume up and down repeat while held. Mute works.
-- [ ] Slides: next and previous move a presentation. *Black screen* works.
 - [ ] *Show desktop*, *Task view*, *Screenshot*, *Browser*, *Files* and *Lock screen* each do what their name says.
 
 ## Staying connected
@@ -98,10 +98,10 @@ The Keys tab is mostly about how it behaves with the phone's own keyboard, which
 Do this on Windows 10 and 11 if you can, with the file the release workflow made, not a local build.
 
 - [ ] The installer runs without an administrator prompt; SmartScreen's warning (unsigned build) can be passed with *More info → Run anyway*. Remosa appears in the Start menu with its icon and in *Settings → Apps*. The finished page offers to open it; doing so opens the QR page. The tray icon is the Remosa icon.
-- [ ] *Task Manager → Startup apps* lists **Remosa** (not `remosa.exe`) with the publisher, once *Start at login* is on. Sign out and in: Remosa is running, in the tray, and **no browser page opened by itself**.
+- [ ] *Task Manager → Startup apps* lists **Remosa** (not `remosa.exe`) with the publisher, once *Start with Windows* is on. Sign out and in: Remosa is running, in the tray, and **no browser page opened by itself**.
 - [ ] Run the installer again while Remosa is running: it updates and Remosa is not left running from the old file. Uninstall: Remosa quits, the Start menu entry and the startup entry go, and the paired phones in `%APPDATA%\Remosa` stay.
 - [ ] **All:** the menu's status line follows reality: *Waiting for a phone* with nothing connected, *A phone is connected* while one is, and says so when nothing is paired yet.
-- [ ] **All:** the page's footer shows the version and the **Updates**, **Report a problem**, **Privacy** and **Licenses** links open the right pages; "This PC" shows where the log file is, that file exists and holds readable lines (and no text you typed while testing the keyboard). Ask for the same log after typing a distinctive sentence from the phone, and look for it in the file: it must not be there.
+- [ ] **All:** the page shows the version beside **Updates**, and **Releases** opens the right page; "This PC" shows where the log file is, that file exists and holds readable lines (and no text you typed while testing the keyboard). Ask for the same log after typing a distinctive sentence from the phone, and look for it in the file: it must not be there.
 - [ ] **All:** *Quit* from the menu or the page stops Remosa, and keys a phone was holding are released. `remosa --quit` from a terminal does the same.
 - [ ] **All:** the page with the QR code opens from the menu or the icon's left click, counts its five minutes down, shows a new code on a reload, and says when a phone has paired. It does not open from another computer (try the address with this PC's network name instead of `127.0.0.1`: it is refused).
 
@@ -119,19 +119,31 @@ Needs a real PC with a PIN: none of this can be seen by the automatic tests. If 
 
 ## The PC's screen
 
-- [ ] **Remote → Screen**: the picture appears within a second, text is sharp once nothing moves, and scrolling a page or moving a window is followed without much delay.
+- [ ] **Remote → Screen**, on the page and in *Full view*: the picture appears within a second, text is sharp once nothing moves, and scrolling a page or moving a window is followed without much delay.
 - [ ] Tap, double-tap, press and hold, hold and drag (move a window, select text) and two-finger scroll all happen where the fingers are, also when zoomed in. With display scaling at 125% or 150% too.
 - [ ] Two monitors: the button switches between them, and clicks land on the one that is shown.
-- [ ] The keyboard button: what is typed appears on the PC, and the place that was tapped last is not hidden behind the phone's keyboard.
+- [ ] *Type*, and the keyboard button in *Full view*: what is typed appears on the PC, and the place that was tapped last is not hidden behind the phone's keyboard.
 - [ ] Lock the PC while watching: the app says so, **Type the PIN** types it (with the sign-in service), and the picture comes back after signing in.
 - [ ] Start something that asks for an administrator: the app says the screen cannot be shown, and the picture comes back afterwards.
 - [ ] Switch Wi-Fi off and on: it reconnects and the picture goes on. Leave the app: Remosa's processor use on the PC drops to nothing within a few seconds.
 - [ ] A second phone is told that another one is watching.
-- [ ] An older phone or PC (without this) still works with this one, without the button.
+- [ ] An older phone or PC (without this) still works with this one, without the page.
+
+## The PC's files
+
+- [ ] **Remote → Files** shows every drive with something in it, *Desktop* and *Downloads*. A USB stick appears after going to another page and back.
+- [ ] Folders come first, "2" before "10", names in Arabic too. Hidden files are not there. A folder with thousands of files (`C:\Windows\System32`) lists to its end.
+- [ ] A video opens in the player **in front of the other windows**; so do a picture and a document. One tap opens one window.
+- [ ] A file that no program opens, a folder that Windows does not let you into (another account's, in `C:\Users`), and a file that was deleted meanwhile each say what is wrong.
+- [ ] The phone's Back goes up a folder, and out of the page from the beginning. A folder is where it was scrolled to.
+- [ ] Lock the PC: the page says so. Unlock it, *Try again*: the files are back.
 
 ## Waking the PC
 
-- [ ] Connect once, put the PC to sleep: within a minute the row says **Off or asleep** and has a **Wake** button.
+- [ ] Connect once, put the PC to sleep from its own menu: the Remote says at once that it is asleep and offers **Wake**; so does the row in *Devices*.
+- [ ] **Leave the PC asleep** and use the app: every page, *Devices*, leaving the app and coming back, switching Wi-Fi off and on. The PC must stay asleep until **Wake** is pressed (`powercfg /lastwake` on the PC says what woke it).
+- [ ] The PC's page, *Waking this PC*: with **Allow only Wake** pressed, `Get-NetAdapterPowerManagement` shows `WakeOnMagicPacket` enabled and `WakeOnPattern` disabled, and **Wake** still works.
+- [ ] Wake the PC with its own keyboard while the app is open: the phone connects by itself.
 - [ ] Press it: the PC wakes and the phone connects by itself. With the sign-in service on, the PIN can then be typed.
 - [ ] The same after a full shutdown (if the PC supports it).
 - [ ] Unplug the PC's cable and press **Wake**: after a minute and a half the app says what to check. **Stop** ends it sooner.
@@ -140,12 +152,12 @@ Needs a real PC with a PIN: none of this can be seen by the automatic tests. If 
 
 Needs two releases to try for real: install an older one, publish a newer one (**Actions → Release**), then:
 
-- [ ] The tray menu's last-but-two item reads **Check for updates…**; after the check it reads **Update to X…** and the page has the notice with **Install and restart**. Pressing it shows *Downloading…* with a bar, then *Installing…*; Remosa disappears from the tray and comes back by itself, quietly, with no page, as the new version (the page footer says so). *Start at login* is as it was (try it on and off). No administrator prompt, and the download in `%APPDATA%\Remosa\updates\download` is not a problem to leave.
+- [ ] The tray menu's last-but-two item reads **Check for updates…**; after the check it reads **Update to X…** and the page has the notice with **Install and restart**. Pressing it shows *Downloading…* with a bar, then *Installing…*; Remosa disappears from the tray and comes back by itself, quietly, with no page, as the new version (the page says so). *Start with Windows* is as it was (try it on and off). No administrator prompt, and the download in `%APPDATA%\Remosa\updates\download` is not a problem to leave.
 - [ ] **Android, from a downloaded APK:** *Settings → About* shows **Update available** and the Settings tab a dot. *Download and install* first sends you to Android's *Install unknown apps* page for Remosa; allow it, come back, tap again: the progress bar runs, Android asks to confirm (or, on Android 12 and later, may not), and the new version opens. Try with the network off (the message says it cannot reach GitHub).
 - [ ] **Android, from F-Droid, Play or Obtainium:** About says which store keeps it up to date and offers no install button.
 - [ ] **Desktop:** a release whose `SHA256SUMS` is not signed, or is signed by another key, is announced (the notice says it is not signed and points to the release page) but *Install and restart* is not offered; `remosa --check-update` says the same. (With a development build: `REMOSA_DEV_UPDATE_ORIGIN` for a local fake of GitHub, and `REMOSA_DEV_UPDATE_KEY` for the test key; a release build ignores both.)
 - [ ] **All:** a corrupted download is refused: serve a release whose `SHA256SUMS` does not match the file (a development build can be pointed at a local fake of GitHub with `REMOSA_DEV_UPDATE_ORIGIN`); nothing is installed and the message says the checksum did not match.
-- [ ] **All:** with *Looks for updates* switched off, nothing is requested at start (watch the connections with `Get-NetTCPConnection` or a firewall log); **Check for updates** still works.
+- [ ] **All:** with *Look for updates every day* switched off, nothing is requested at start (watch the connections with `Get-NetTCPConnection` or a firewall log); **Check now** still works.
 - [ ] **All:** `remosa --check-update` prints whether a newer version exists and exits without installing.
 
 ## Windows itself

@@ -77,6 +77,21 @@
     signInButton.disabled = signInOff.disabled = signInAsked;
   }
 
+  var wakingText = document.getElementById('waking-text');
+  var wakingButton = document.getElementById('waking-button');
+  wakingButton.addEventListener('click', function () { wakingButton.disabled = true; post('only-wake-button'); });
+
+  function showWaking(w) {
+    var text = 'Over the network, only the Wake button on your phone wakes it.';
+    if (w.state === 'busy') text = 'Windows is asking for an administrator\u2019s permission\u2026';
+    if (w.state === 'others') {
+      text = 'Other devices on your network can wake it too. Changing that stops the network for a few seconds.';
+    }
+    wakingText.textContent = w.message ? text + ' ' + w.message : text;
+    wakingButton.hidden = w.state !== 'others';
+    wakingButton.disabled = false;
+  }
+
   // Only the address of a release on GitHub is ever put in a link.
   function projectAddress(url) {
     return typeof url === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\//.test(url);
@@ -165,7 +180,7 @@
     }
     updateLine.textContent = line;
     checkButton.disabled = busy;
-    autoButton.textContent = 'Looks for updates: ' + (u.auto ? 'on' : 'off');
+    autoButton.setAttribute('aria-checked', u.auto ? 'true' : 'false');
   }
 
   function clock(total) {
@@ -197,6 +212,7 @@
           : (s.paired > 0 ? s.paired + (s.paired === 1 ? ' phone is paired.' : ' phones are paired.') : 'No phone is paired yet.');
         if (s.update) showUpdate(s.update);
         if (s.sign_in) showSignIn(s.sign_in);
+        if (s.waking) showWaking(s.waking);
         if (s.paired > startPaired && !finished) {
           finished = true;
           card.hidden = true;

@@ -36,12 +36,13 @@ class SavedSettingsTest {
     @Test
     fun `what is chosen is read back`() = runBlocking {
         val settings = SettingsRepository(RuntimeEnvironment.getApplication())
-        settings.update { it.copy(accentColor = AccentColor.CYAN, shortcuts = emptySet()) }
+        settings.update { it.copy(accentColor = AccentColor.CYAN, shortcuts = emptySet(), sendKeysAtOnce = true) }
         // Any later change saves everything again.
         settings.update { it.copy(tapToClick = false) }
 
         val read = settings.preferences.first()
         assertEquals(AccentColor.CYAN, read.accentColor)
         assertEquals(emptySet<ShortcutId>(), read.shortcuts)
+        assertEquals(true, read.sendKeysAtOnce)
     }
 }

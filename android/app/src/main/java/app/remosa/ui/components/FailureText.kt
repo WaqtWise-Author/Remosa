@@ -16,6 +16,7 @@ fun failureTitle(reason: FailureReason, deviceName: String?): String {
     val name = nameOrFallback(deviceName)
     return when (reason) {
         FailureReason.UNREACHABLE -> stringResource(R.string.failure_unreachable_title, name)
+        FailureReason.ASLEEP -> stringResource(R.string.failure_asleep_title, name)
         FailureReason.NOT_PAIRED -> stringResource(R.string.failure_not_paired_title, name)
         FailureReason.KEY_CHANGED -> stringResource(R.string.failure_key_changed_title, name)
         FailureReason.HANDSHAKE_FAILED -> stringResource(R.string.failure_handshake_title)
@@ -38,6 +39,7 @@ fun failureBody(reason: FailureReason, deviceName: String?, hint: NetworkHint = 
             NetworkHint.NoNetwork -> stringResource(R.string.failure_unreachable_no_network, name)
             NetworkHint.Unknown -> stringResource(R.string.failure_unreachable_body)
         }
+        FailureReason.ASLEEP -> stringResource(R.string.failure_asleep_body)
         FailureReason.NOT_PAIRED -> stringResource(R.string.failure_not_paired_body)
         FailureReason.KEY_CHANGED -> stringResource(R.string.failure_key_changed_body)
         FailureReason.HANDSHAKE_FAILED -> stringResource(R.string.failure_handshake_body, name)

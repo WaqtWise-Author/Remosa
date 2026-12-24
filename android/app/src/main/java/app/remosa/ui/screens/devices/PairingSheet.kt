@@ -13,7 +13,6 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.remosa.R
 import app.remosa.connection.PairingUiState
 import app.remosa.core.input.FailureReason
+import app.remosa.ui.components.PrimaryButton
 import app.remosa.ui.components.FingerprintBlock
 import app.remosa.ui.components.IconTile
 import app.remosa.ui.components.failureBody
@@ -131,7 +131,7 @@ private fun Verify(state: PairingUiState.Verify, onConfirm: () -> Unit, onDismis
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
         OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_cancel)) }
-        Button(onClick = onConfirm, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.pairing_matches)) }
+        PrimaryButton(onClick = onConfirm, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.pairing_matches)) }
     }
 }
 
@@ -149,7 +149,7 @@ private fun ScanInstead(onScan: () -> Unit, onDismiss: () -> Unit) {
     Text(stringResource(R.string.pairing_scan_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
         OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_cancel)) }
-        Button(onClick = onScan, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.pairing_scan_action)) }
+        PrimaryButton(onClick = onScan, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.pairing_scan_action)) }
     }
 }
 
@@ -182,7 +182,7 @@ private fun KeyChanged(state: PairingUiState.Verify, onConfirm: () -> Unit, onDi
     )
     // The safe choice is the prominent one.
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_cancel)) }
+        PrimaryButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_cancel)) }
         OutlinedButton(
             onClick = onConfirm,
             modifier = Modifier.fillMaxWidth(),
@@ -214,6 +214,6 @@ private fun Failed(state: PairingUiState.Failed, onDismiss: () -> Unit, onRetry:
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
         OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_close)) }
-        Button(onClick = onRetry, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_retry)) }
+        PrimaryButton(onClick = onRetry, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_retry)) }
     }
 }

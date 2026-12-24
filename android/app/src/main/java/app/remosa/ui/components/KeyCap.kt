@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.remosa.core.input.ModifierState
 import app.remosa.ui.theme.Haptics
+import app.remosa.ui.theme.RemosaTheme
 import app.remosa.ui.theme.Spacing
 
 private val KeyShape = RoundedCornerShape(12.dp)
@@ -62,6 +64,7 @@ fun KeyCap(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp)
             .height(48.dp)
+            .raised(if (pressed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, pressed = pressed)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -84,9 +87,8 @@ fun KeyCap(
                 onClick { down(); up(); true }
             },
         shape = KeyShape,
-        color = if (pressed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Transparent,
         contentColor = if (pressed) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-        tonalElevation = if (pressed) 0.dp else 1.dp,
     ) {
         Box(Modifier.padding(horizontal = Spacing.md), contentAlignment = Alignment.Center) {
             if (icon != null) {
@@ -115,13 +117,13 @@ fun ModifierKeyCap(
 ) {
     val container = when (state) {
         ModifierState.OFF -> MaterialTheme.colorScheme.surfaceContainerHigh
-        ModifierState.ARMED -> MaterialTheme.colorScheme.secondaryContainer
-        ModifierState.LOCKED -> MaterialTheme.colorScheme.primary
+        ModifierState.ARMED -> MaterialTheme.colorScheme.primaryContainer
+        ModifierState.LOCKED -> RemosaTheme.extended.signal
     }
     val content = when (state) {
         ModifierState.OFF -> MaterialTheme.colorScheme.onSurface
-        ModifierState.ARMED -> MaterialTheme.colorScheme.onSecondaryContainer
-        ModifierState.LOCKED -> MaterialTheme.colorScheme.onPrimary
+        ModifierState.ARMED -> MaterialTheme.colorScheme.onPrimaryContainer
+        ModifierState.LOCKED -> RemosaTheme.extended.onSignal
     }
     Surface(
         onClick = {
@@ -131,6 +133,7 @@ fun ModifierKeyCap(
         modifier = modifier
             .defaultMinSize(minWidth = 52.dp)
             .height(48.dp)
+            .raised(container, pressed = state != ModifierState.OFF)
             .semantics {
                 role = Role.Switch
                 contentDescription = spokenName
@@ -138,7 +141,7 @@ fun ModifierKeyCap(
                 selected = state != ModifierState.OFF
             },
         shape = KeyShape,
-        color = container,
+        color = Color.Transparent,
         contentColor = content,
     ) {
         Row(

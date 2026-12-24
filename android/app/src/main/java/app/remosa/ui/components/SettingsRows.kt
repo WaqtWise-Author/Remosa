@@ -14,13 +14,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import app.remosa.ui.theme.RemosaTheme
 import app.remosa.ui.theme.Spacing
 
 /** A titled group of settings. */
@@ -38,7 +40,7 @@ import app.remosa.ui.theme.Spacing
 fun SettingsGroup(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(modifier.fillMaxWidth().padding(top = Spacing.md)) {
         SectionHeader(title)
-        content()
+        Panel { content() }
     }
 }
 
@@ -72,7 +74,7 @@ fun SwitchRow(
             }
         }
         // The row handles the click; the switch only draws the state.
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        StateSwitch(checked, enabled)
     }
 }
 
@@ -94,13 +96,14 @@ fun SliderRow(
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Slider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
             steps = steps,
+            colors = SliderDefaults.colors(thumbColor = RemosaTheme.extended.signal, activeTrackColor = RemosaTheme.extended.signal),
             modifier = Modifier.semantics {
                 contentDescription = title
                 stateDescription = valueText
@@ -137,6 +140,10 @@ fun <T> ChoiceRow(
                     selected = option == selected,
                     onClick = { onSelect(option) },
                     shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = RemosaTheme.extended.signal,
+                        activeContentColor = RemosaTheme.extended.onSignal,
+                    ),
                     label = { Text(label(option), maxLines = 1) },
                 )
             }
@@ -164,7 +171,15 @@ fun <T> ChipChoiceRow(
         Text(title, style = MaterialTheme.typography.bodyLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             for (option in options) {
-                FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(label(option)) })
+                FilterChip(
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                    label = { Text(label(option)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = RemosaTheme.extended.signal,
+                        selectedLabelColor = RemosaTheme.extended.onSignal,
+                    ),
+                )
             }
         }
     }

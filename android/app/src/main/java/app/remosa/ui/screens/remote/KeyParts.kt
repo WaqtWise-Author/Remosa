@@ -1,6 +1,5 @@
 package app.remosa.ui.screens.remote
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -38,6 +37,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.remosa.core.input.ModifierState
+import androidx.compose.ui.graphics.Color
+import app.remosa.ui.components.raised
+import app.remosa.ui.theme.RemosaTheme
 import app.remosa.ui.theme.Haptics
 
 private val KeyShape = RoundedCornerShape(10.dp)
@@ -84,14 +86,14 @@ internal fun RowScope.KeyCell(
     val colors = MaterialTheme.colorScheme
 
     val container = when {
-        state == ModifierState.LOCKED -> colors.primary
+        state == ModifierState.LOCKED -> RemosaTheme.extended.signal
         state == ModifierState.ARMED -> colors.primaryContainer
         pressed -> colors.primaryContainer
         toggledOn -> colors.secondaryContainer
         else -> colors.surfaceContainerHigh
     }
     val content = when {
-        state == ModifierState.LOCKED -> colors.onPrimary
+        state == ModifierState.LOCKED -> RemosaTheme.extended.onSignal
         state == ModifierState.ARMED -> colors.onPrimaryContainer
         pressed -> colors.onPrimaryContainer
         toggledOn -> colors.onSecondaryContainer
@@ -148,13 +150,14 @@ internal fun RowScope.KeyCell(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(KeyInset),
+                .padding(KeyInset)
+                .raised(container, corner = 10.dp, pressed = pressed),
             shape = KeyShape,
-            color = container,
+            color = Color.Transparent,
             contentColor = content,
-            border = if (state == ModifierState.OFF) null else BorderStroke(2.dp, colors.primary),
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // The face is above the lip, and so is what is written on it.
+            Box(Modifier.fillMaxSize().padding(bottom = if (pressed) 0.dp else 3.dp), contentAlignment = Alignment.Center) {
                 if (icon != null) {
                     Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
                 } else {

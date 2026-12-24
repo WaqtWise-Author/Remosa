@@ -31,7 +31,12 @@ import app.remosa.connection.PairingUiState
 import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.FailureReason
 import app.remosa.core.input.InputEvent
+import app.remosa.core.files.FileProblem
+import app.remosa.core.files.FileStatus
+import app.remosa.core.files.FilesView
 import app.remosa.core.input.KeyboardSession
+import app.remosa.ui.screens.files.FilesActions
+import app.remosa.ui.screens.files.FilesPage
 import app.remosa.core.screen.ScreenCursor
 import app.remosa.core.screen.ScreenState
 import app.remosa.core.screen.ScreenView
@@ -49,7 +54,10 @@ import app.remosa.ui.screens.onboarding.OnboardingScreen
 import app.remosa.ui.screens.remote.RemoteActions
 import app.remosa.ui.screens.remote.RemoteScreen
 import app.remosa.ui.screens.remote.RemoteUiState
+import app.remosa.ui.screens.remote.KeyboardTab
 import app.remosa.ui.screens.screen.PcScreen
+import app.remosa.ui.screens.screen.ScreenPage
+import app.remosa.ui.theme.rememberHaptics
 import app.remosa.ui.screens.screen.PcScreenActions
 import app.remosa.ui.screens.settings.AboutScreen
 import app.remosa.ui.screens.settings.AppearanceSettingsScreen
@@ -183,14 +191,13 @@ class ScreenshotTest {
     @Config(qualifiers = PHONE_LANDSCAPE)
     @Test fun screen_waiting() = shot("screen-waiting") { Screen(ScreenView(watching = true)) }
 
-    @Test fun remote_with_screen() = shot("remote-with-screen") {
-        RemoteScreen(Fixtures.remoteWithScreen(), RemoteActions.None, KeyboardSession {}, onGoToDevices = {})
-    }
+    @Test fun remote_screen() = shot("remote-screen", interact = openTab("Screen"), content = remote(Fixtures.remoteWithEverything()))
+
+    @Test fun remote_screen_locked() =
+        shot("remote-screen-locked", interact = openTab("Screen"), content = remote(Fixtures.remoteWithEverything(), Fixtures.screen(ScreenState.LOCKED)))
 
     @Config(qualifiers = PHONE_LANDSCAPE)
-    @Test fun remote_with_screen_landscape() = shot("remote-with-screen-landscape") {
-        RemoteScreen(Fixtures.remoteWithScreen(), RemoteActions.None, KeyboardSession {}, onGoToDevices = {})
-    }
+    @Test fun remote_screen_landscape() = shot("remote-screen-landscape", interact = openTab("Screen"), content = remote(Fixtures.remoteWithEverything()))
 
     @Test fun pairing_verify() = shot("pairing-verify") { SheetOver { PairingSheetContent(Fixtures.verify, {}, {}, {}) } }
 
@@ -255,13 +262,66 @@ class ScreenshotTest {
 
     // ── Remote ───────────────────────────────────────────────────────
 
-    private fun remote(state: app.remosa.ui.screens.remote.RemoteUiState) = @Composable {
-        RemoteScreen(state, RemoteActions.None, androidx.compose.runtime.remember { KeyboardSession { } }, onGoToDevices = {})
+    private fun remote(state: RemoteUiState, view: ScreenView = Fixtures.screen(monitors = 2), files: FilesView = Fixtures.films) = @Composable {
+        val keyboard = androidx.compose.runtime.remember { KeyboardSession { } }
+        RemoteScreen(
+            state, RemoteActions.None, keyboard, onGoToDevices = {},
+            screenPage = { haptics -> ScreenPage(state, view, ScreenCursor(1, true, 0.45f, 0.4f), screenActions, keyboard, haptics, onFullView = {}) },
+            filesPage = { FilesPage(files, FilesActions.None) },
+        )
     }
+
+    private fun files(name: String, view: FilesView = Fixtures.films, dark: Boolean = false) =
+        shot(name, dark = dark, interact = openTab("Files"), content = remote(Fixtures.remoteWithEverything(), files = view))
+
+    @Test fun files() = files("remote-files", Fixtures.films.copy(opening = "D:\\Movies\\2026\\Movie night.mkv"))
+
+    @Test fun files_dark() = files("remote-files-dark", dark = true)
+
+    @Test fun files_start() = files("remote-files-start", FilesView(Fixtures.places, entries = Fixtures.places))
+
+    @Test fun files_problem() = files("remote-files-problem", Fixtures.films.copy(entries = null, problem = FileProblem.Refused(FileStatus.LOCKED)))
+
+    @Test @Config(qualifiers = PHONE_LANDSCAPE) fun files_landscape() = files("remote-files-landscape")
+
+    @Test fun remote_everything() = shot("remote-everything", content = remote(Fixtures.remoteWithEverything()))
+
+    @Test @Config(qualifiers = PHONE_LANDSCAPE)
+    fun remote_everything_landscape() = shot("remote-everything-landscape", content = remote(Fixtures.remoteWithEverything()))
+
+    @Test @Config(fontScale = 1.5f)
+    fun remote_large_letters() = shot("remote-large-letters", interact = openTab("Commands"), content = remote(Fixtures.remoteWithEverything()))
+
+    @Test fun remote_commands() = shot("remote-commands", interact = openTab("Commands"), content = remote(Fixtures.remoteWithEverything()))
+
+    @Test @Config(qualifiers = PHONE_LANDSCAPE)
+    fun remote_commands_landscape() = shot("remote-commands-landscape", interact = openTab("Commands"), content = remote(Fixtures.remoteWithEverything()))
+
+    @Test @Config(qualifiers = PHONE_LANDSCAPE)
+    fun remote_media_landscape() = shot("remote-media-landscape", interact = openTab("Media"), content = remote(Fixtures.remoteWithEverything()))
 
     @Test fun remote_pad() = shot("remote-pad", content = remote(Fixtures.remote()))
 
     @Test fun remote_pad_dark() = shot("remote-pad-dark", dark = true, content = remote(Fixtures.remote()))
+
+    @Test fun remote_asleep() = shot(
+        "remote-asleep",
+        content = remote(
+            app.remosa.ui.screens.remote.RemoteUiState(
+                connection = ConnectionState.Failed(Fixtures.tower.name, ConnectionState.Transport.WIFI, FailureReason.ASLEEP),
+                asleep = Fixtures.tower,
+            ),
+        ),
+    )
+
+    @Test fun remote_waking() = shot("remote-waking", content = remote(app.remosa.ui.screens.remote.RemoteUiState(wake = WakeState.Waking(Fixtures.tower))))
+
+    @Test fun remote_not_woken() = shot("remote-not-woken", content = remote(app.remosa.ui.screens.remote.RemoteUiState(wake = WakeState.NoAnswer(Fixtures.tower))))
+
+    @Test fun devices_asleep() = shot("devices-asleep") {
+        val asleep = ConnectionState.Failed(Fixtures.tower.name, ConnectionState.Transport.WIFI, FailureReason.ASLEEP)
+        DevicesScreen(Fixtures.devicesList.copy(connection = asleep, activeId = Fixtures.tower.id), DevicesActions.None, onOpenRemote = {}, nowMs = Fixtures.NOW)
+    }
 
     @Test fun remote_not_connected() = shot("remote-not-connected", content = remote(Fixtures.remote(connection = ConnectionState.Disconnected)))
 
@@ -302,16 +362,16 @@ class ScreenshotTest {
         DevicesScreen(Fixtures.devicesConnected, DevicesActions.None, onOpenRemote = {}, nowMs = Fixtures.NOW)
     }
 
-    @Test fun remote_keys() = shot("remote-keys", interact = openTab("Keys"), content = remote(Fixtures.remote()))
+    @Test fun remote_keys() = shot("remote-keys", interact = openTab("Keyboard"), content = remote(Fixtures.remote()))
 
-    @Test fun remote_keys_dark() = shot("remote-keys-dark", dark = true, interact = openTab("Keys"), content = remote(Fixtures.remote()))
+    @Test fun remote_keys_dark() = shot("remote-keys-dark", dark = true, interact = openTab("Keyboard"), content = remote(Fixtures.remote()))
 
     /** Win is on for the next key and Shift is locked: both must look on. */
     @Test fun remote_keys_chord() = shot(
         "remote-keys-chord",
         dark = true,
         interact = {
-            openTab("Keys")()
+            openTab("Keyboard")()
             compose.mainClock.advanceTimeBy(800) // the tab's content arrives with a short animation
             compose.onNodeWithContentDescription("Windows").performClick()
             compose.onNodeWithContentDescription("Shift").performClick()
@@ -321,37 +381,19 @@ class ScreenshotTest {
         content = remote(Fixtures.remote()),
     )
 
-    /** Fn opens the function keys above the bar. */
-    @Test fun remote_keys_functions() = shot(
-        "remote-keys-functions",
+    /** With the phone's own keyboard open (it is not in the picture), the keys it lacks stand above it. */
+    @Test fun remote_keys_typing() = shot(
+        "remote-keys-typing",
         interact = {
-            openTab("Keys")()
-            compose.mainClock.advanceTimeBy(800)
             compose.onNodeWithContentDescription("Function keys").performClick()
             compose.mainClock.advanceTimeBy(400)
         },
-        content = remote(Fixtures.remote()),
-    )
-
-    /** The PC keyboard: every key of a real one, for keybinds that need them. */
-    @Test fun remote_keys_pc() = shot(
-        "remote-keys-pc",
-        dark = true,
-        interact = {
-            openTab("Keys")()
-            compose.mainClock.advanceTimeBy(800)
-            compose.onNodeWithContentDescription("More options").performClick()
-            compose.mainClock.advanceTimeBy(400)
-            compose.onNodeWithText("PC keyboard").performClick()
-            compose.mainClock.advanceTimeBy(400)
-        },
-        content = remote(Fixtures.remote()),
-    )
+    ) { KeyboardTab(Fixtures.remote(), androidx.compose.runtime.remember { KeyboardSession { } }, rememberHaptics(false), phoneKeyboardOpen = true) }
 
     /** Held sideways, the phone's own keyboard would fill the screen, so the PC keyboard is shown. */
     @Test @Config(qualifiers = PHONE_LANDSCAPE) fun remote_keys_landscape() = shot(
         "remote-keys-landscape",
-        interact = openTab("Keys"),
+        interact = openTab("Keyboard"),
         content = remote(Fixtures.remote()),
     )
 
@@ -359,7 +401,7 @@ class ScreenshotTest {
     @Test fun remote_pad_modifier() = shot(
         "remote-pad-modifier",
         interact = {
-            openTab("Keys")()
+            openTab("Keyboard")()
             compose.mainClock.advanceTimeBy(800)
             compose.onNodeWithContentDescription("Control").performClick()
             compose.mainClock.advanceTimeBy(400)
@@ -368,10 +410,9 @@ class ScreenshotTest {
         content = remote(Fixtures.remote()),
     )
 
-    // The media pictures show what the desktop server offers today, which has no Now Playing card.
-    @Test fun remote_media() = shot("remote-media", interact = openTab("Media"), content = remote(Fixtures.remote(nowPlaying = false)))
+    @Test fun remote_media() = shot("remote-media", interact = openTab("Media"), content = remote(Fixtures.remoteWithEverything()))
 
-    @Test fun remote_media_dark() = shot("remote-media-dark", dark = true, interact = openTab("Media"), content = remote(Fixtures.remote(nowPlaying = false)))
+    @Test fun remote_media_dark() = shot("remote-media-dark", dark = true, interact = openTab("Media"), content = remote(Fixtures.remoteWithEverything()))
 
     @Test fun remote_media_bluetooth() = shot(
         "remote-media-bluetooth",

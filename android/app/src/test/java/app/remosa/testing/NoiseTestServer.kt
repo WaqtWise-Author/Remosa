@@ -65,6 +65,9 @@ class NoiseTestServer(
     /** While true the server swallows everything, as a PC that is switched off would. */
     @Volatile var silent = false
 
+    /** Everything that arrived, also while [silent]: what a sleeping PC would have been sent. */
+    val datagrams = AtomicInteger()
+
     /** How many of the next handshake requests to ignore (to model lost packets). */
     @Volatile var dropNextHandshakes = 0
 
@@ -93,6 +96,7 @@ class NoiseTestServer(
             } catch (_: Exception) {
                 return
             }
+            datagrams.incrementAndGet()
             if (silent || packet.length < 1) continue
             try {
                 when (buf[0]) {

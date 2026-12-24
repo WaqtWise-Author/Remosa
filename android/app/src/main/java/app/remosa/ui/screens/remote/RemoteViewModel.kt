@@ -6,10 +6,16 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.remosa.connection.ConnectionManager
 import app.remosa.connection.Notice
+import app.remosa.core.files.FilesView
+import app.remosa.core.files.OpenResult
+import app.remosa.core.files.PcFile
 import app.remosa.core.host.HostInfo
 import app.remosa.core.host.HostProfile
 import app.remosa.core.host.ShortcutId
+import app.remosa.connection.WakeState
 import app.remosa.core.input.ConnectionState
+import app.remosa.core.input.FailureReason
+import app.remosa.core.trust.DeviceEntry
 import app.remosa.core.input.GestureConfig
 import app.remosa.core.input.InputEvent
 import app.remosa.core.input.KeyboardSession
@@ -20,6 +26,7 @@ import app.remosa.core.screen.ScreenView
 import app.remosa.settings.AccelerationCurve
 import app.remosa.settings.SettingsRepository
 import app.remosa.settings.UserPreferences
+import app.remosa.ui.screens.files.FilesActions
 import app.remosa.ui.screens.screen.PcScreenActions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
@@ -38,6 +45,10 @@ data class RemoteUiState(
     val nowPlaying: NowPlayingState = NowPlayingState.EMPTY,
     /** Text fetched from the PC's clipboard, waiting to be copied to the phone. */
     val pcClipboard: String? = null,
+    /** The PC in use, if it went to sleep or was never awake. */
+    val asleep: DeviceEntry? = null,
+    /** A PC being woken, or that would not wake. */
+    val wake: WakeState? = null,
 ) {
     val connected: Boolean get() = connection is ConnectionState.Connected
     val transport: ConnectionState.Transport?
@@ -50,6 +61,10 @@ data class RemoteUiState(
         }
     /** Whether the PC's screen can be shown. */
     val screenAvailable: Boolean get() = overWifi && hostInfo.capabilities.screen
+    /** Whether the PC's folders can be looked through. */
+    val filesAvailable: Boolean get() = overWifi && hostInfo.capabilities.files
+    /** Whether the PC can close the player or the window in front. */
+    val canCloseWindow: Boolean get() = overWifi && hostInfo.capabilities.closeWindow
     val overWifi: Boolean get() = transport == ConnectionState.Transport.WIFI
 
     /** Whether the phone and PC can swap clipboard text: needs Wi-Fi, the setting, and a server that supports it. */
@@ -67,8 +82,12 @@ interface RemoteActions {
     fun dismissPcClipboard()
     fun mediaVisible(visible: Boolean)
 
-    /** Puts a shortcut on the Keys tab, or takes it off. */
+    /** Puts a shortcut on the Commands page, or takes it off. */
     fun showShortcut(id: ShortcutId, shown: Boolean)
+
+    /** The only thing that may wake a PC. */
+    fun wake(entry: DeviceEntry)
+    fun dismissWake()
 
     companion object {
         /** Does nothing; for previews and tests. */
@@ -81,6 +100,8 @@ interface RemoteActions {
             override fun dismissPcClipboard() = Unit
             override fun mediaVisible(visible: Boolean) = Unit
             override fun showShortcut(id: ShortcutId, shown: Boolean) = Unit
+            override fun wake(entry: DeviceEntry) = Unit
+            override fun dismissWake() = Unit
         }
     }
 }
@@ -104,7 +125,7 @@ fun UserPreferences.toGestureConfig(): GestureConfig = GestureConfig(
     },
 )
 
-class RemoteViewModel(application: Application) : AndroidViewModel(application), RemoteActions, PcScreenActions {
+class RemoteViewModel(application: Application) : AndroidViewModel(application), RemoteActions, PcScreenActions, FilesActions {
 
     private val manager = ConnectionManager.getInstance(application)
     private val settings = SettingsRepository(application)
@@ -118,10 +139,14 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application),
         RemoteUiState(connection = connection, hostInfo = hostInfo, preferences = prefs)
     }
 
+    /** The PC the connection is or was to. */
+    private val current = combine(manager.devices, manager.activeId) { devices, id -> devices.firstOrNull { it.id == id } }
+
     val state: StateFlow<RemoteUiState> = combine(
-        connectionPart, manager.nowPlayingState, manager.pcClipboard,
-    ) { base, nowPlaying, clipboard ->
-        base.copy(nowPlaying = nowPlaying, pcClipboard = clipboard)
+        connectionPart, manager.nowPlayingState, manager.pcClipboard, current, manager.wake,
+    ) { base, nowPlaying, clipboard, pc, wake ->
+        val asleep = (base.connection as? ConnectionState.Failed)?.reason == FailureReason.ASLEEP
+        base.copy(nowPlaying = nowPlaying, pcClipboard = clipboard, asleep = pc.takeIf { asleep }, wake = wake)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RemoteUiState())
 
     /** The PC's screen, while it is watched, and the pointer on it. */
@@ -132,6 +157,14 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application),
     override fun stopWatching() = manager.screen.stop()
     override fun showMonitor(index: Int) = manager.screen.showMonitor(index)
 
+    /** The PC's folders, and how opening a file there went. */
+    val files: StateFlow<FilesView> = manager.files.view
+    val openResults: SharedFlow<OpenResult> = manager.files.results
+
+    override fun showFiles() = manager.files.show()
+    override fun goToFolder(path: String) = manager.files.go(path)
+    override fun openFile(file: PcFile) = manager.files.open(file)
+
     /** Brief messages to show once, such as "copied". */
     val notices: SharedFlow<Notice> = manager.notices
 
@@ -140,6 +173,8 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application),
 
     override fun send(event: InputEvent) = manager.dispatch(event)
     override fun disconnect() = manager.disconnect()
+    override fun wake(entry: DeviceEntry) = manager.wake(entry)
+    override fun dismissWake() = manager.dismissWake()
 
     /** Puts the phone's clipboard on the PC and pastes it there. */
     override fun pasteFromPhone() {

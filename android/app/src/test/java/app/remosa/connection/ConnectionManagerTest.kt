@@ -54,7 +54,7 @@ class ConnectionManagerTest {
 
     private val quick = WifiInputDispatcher.Timing(
         firstAttemptMs = 400, secondAttemptMs = 400, reconnectAttemptMs = 400,
-        tickMs = 20, diagnosisAttempts = 2, diagnosisTimeoutMs = 150,
+        tickMs = 20, hearWithinMs = 500, diagnosisAttempts = 2, diagnosisTimeoutMs = 150,
     )
 
     @Before
@@ -450,15 +450,108 @@ class ConnectionManagerTest {
 
         val quiet = server()
         build(listOf(pairedDevice(quiet).copy(wakeAddresses = listOf(card))))
+        discovery.found(announced(quiet))
         manager.connect(entryFor(quiet, paired = true, key = quiet.publicKeyBase64))
         await(what = "what it runs") { store.all().single().osName == "WINDOWS" }
         assertEquals(listOf(card), store.all().single().wakeAddresses)
     }
 
+    // ── Only the Wake button wakes ───────────────────────────────────
+
+    /** Lets time pass in which nothing should happen. */
+    private fun quietly(ms: Long = 500) {
+        val until = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < until) { settle(); Thread.sleep(10) }
+    }
+
+    private fun failure() = (manager.connectionState.value as? ConnectionState.Failed)?.reason
+
+    @Test
+    fun `choosing a sleeping PC sends it nothing and says that it sleeps`() {
+        val pc = sleeping(packets = Int.MAX_VALUE)
+        manager.connect(manager.devices.value.single())
+        await(what = "the answer") { failure() == FailureReason.ASLEEP }
+        manager.retry()
+        manager.onAppForegrounded()
+        manager.dispatch(InputEvent.Click)
+        quietly()
+        assertEquals(0, pc.datagrams.get())
+        assertTrue(wakeUps.isEmpty())
+        assertEquals(pc.publicKeyBase64, manager.activeId.value)
+    }
+
+    @Test
+    fun `a PC that was chosen while it slept is connected to when it is heard`() {
+        val pc = sleeping(packets = Int.MAX_VALUE)
+        manager.connect(manager.devices.value.single())
+        await(what = "the answer") { failure() == FailureReason.ASLEEP }
+        assertTrue("listening for it", discovery.started)
+        pc.silent = false
+        discovery.found(announced(pc))
+        awaitConnected()
+        assertTrue("no wake-up packet was needed", wakeUps.isEmpty())
+        await(what = "the end of the listening") { !discovery.started }
+    }
+
+    @Test
+    fun `a PC that went to sleep is not called back by what it said before`() {
+        val pc = server()
+        build(listOf(pairedDevice(pc)))
+        discovery.found(announced(pc))
+        manager.connect(entryFor(pc, paired = true, key = pc.publicKeyBase64))
+        awaitConnected()
+        val old = announced(pc)
+        Thread.sleep(20)
+        pc.broadcast(byteArrayOf(0x86.toByte()))
+        await(what = "the goodbye") { failure() == FailureReason.ASLEEP }
+        discovery.found(old)
+        quietly()
+        assertEquals(1, pc.handshakes.get())
+        discovery.found(announced(pc))
+        awaitConnected()
+    }
+
+    @Test
+    fun `a sleeping PC that the person put away does not come back by itself`() {
+        val pc = sleeping(packets = Int.MAX_VALUE)
+        manager.connect(manager.devices.value.single())
+        await(what = "the answer") { failure() == FailureReason.ASLEEP }
+        manager.disconnect()
+        settle()
+        assertTrue("no more listening", !discovery.started)
+        pc.silent = false
+        discovery.found(announced(pc))
+        quietly()
+        assertEquals(ConnectionState.Disconnected, manager.connectionState.value)
+    }
+
+    @Test
+    fun `listening for a sleeping PC pauses while the app is not on screen`() {
+        sleeping(packets = Int.MAX_VALUE)
+        manager.connect(manager.devices.value.single())
+        await(what = "the listening") { discovery.started }
+        manager.onAppBackgrounded()
+        settle()
+        assertTrue(!discovery.started)
+        manager.onAppForegrounded()
+        settle()
+        assertTrue(discovery.started)
+    }
+
+    @Test
+    fun `an online PC is connected to by choosing it, whatever it said about waking`() {
+        val pc = server()
+        build(listOf(pairedDevice(pc).copy(wakeAddresses = listOf(card))))
+        discovery.found(announced(pc))
+        await(what = "the list") { manager.devices.value.singleOrNull()?.online == true }
+        manager.connect(manager.devices.value.single())
+        awaitConnected()
+    }
+
     // ── The device list and automatic connection ─────────────────────
 
     private fun announced(pc: NoiseTestServer, name: String = "Test-PC") =
-        DiscoveredServer(name, "127.0.0.1", pc.port, pc.publicKeyBase64, lastSeenMs = 0)
+        DiscoveredServer(name, "127.0.0.1", pc.port, pc.publicKeyBase64, lastSeenMs = System.nanoTime() / 1_000_000)
 
     @Test
     fun `the list merges paired PCs with what discovery sees`() {
@@ -722,6 +815,7 @@ class ConnectionManagerTest {
         pc.silent = true
         await(20_000, "the loss") { manager.connectionState.value !is ConnectionState.Connected }
         pc.silent = false
+        discovery.found(announced(pc))
         await(20_000, "the new connection") { manager.connectionState.value is ConnectionState.Connected }
         await(what = "a question for a fresh picture") { pc.receivedOfType(0x13).last()[4] != view }
 

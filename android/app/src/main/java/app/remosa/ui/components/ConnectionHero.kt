@@ -1,5 +1,7 @@
 package app.remosa.ui.components
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -55,6 +57,7 @@ fun ConnectionHero(
     onDisconnect: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
+    onWake: (() -> Unit)?,
     onFixBluetooth: (FailureReason) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -98,10 +101,28 @@ fun ConnectionHero(
                 content = MaterialTheme.colorScheme.onPrimaryContainer,
                 actions = {
                     TextButton(onClick = onDisconnect) { Text(stringResource(R.string.devices_disconnect)) }
-                    Button(onClick = onOpenRemote) { Text(stringResource(R.string.devices_open_remote)) }
+                    PrimaryButton(onClick = onOpenRemote) { Text(stringResource(R.string.devices_open_remote)) }
                 },
             )
-            is ConnectionState.Failed -> FailureCard(current, onRetry, onDismiss, onFixBluetooth)
+            is ConnectionState.Failed -> if (current.reason == FailureReason.ASLEEP) {
+                // Not a fault, so it does not look like one.
+                StatusCard(
+                    title = failureTitle(current.reason, current.deviceName),
+                    subtitle = if (onWake != null) failureBody(current.reason, current.deviceName) else stringResource(R.string.failure_lost_body),
+                    transport = current.transport,
+                    icon = Icons.Rounded.Bedtime,
+                    container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    content = MaterialTheme.colorScheme.onSurface,
+                    actions = {
+                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+                        if (onWake != null) {
+                            PrimaryButton(onClick = onWake) { Text(stringResource(R.string.remote_wake, current.deviceName.orEmpty())) }
+                        }
+                    },
+                )
+            } else {
+                FailureCard(current, onRetry, onDismiss, onFixBluetooth)
+            }
         }
     }
 }
@@ -130,6 +151,7 @@ private fun StatusCard(
     container: androidx.compose.ui.graphics.Color,
     content: androidx.compose.ui.graphics.Color,
     progress: Boolean = false,
+    icon: ImageVector = if (transport == ConnectionState.Transport.WIFI) Icons.Rounded.Wifi else Icons.Rounded.Bluetooth,
     actions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
 ) {
     Card(
@@ -142,7 +164,7 @@ private fun StatusCard(
         Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
                 IconTile(
-                    icon = if (transport == ConnectionState.Transport.WIFI) Icons.Rounded.Wifi else Icons.Rounded.Bluetooth,
+                    icon = icon,
                     container = content.copy(alpha = 0.12f),
                     content = content,
                 )

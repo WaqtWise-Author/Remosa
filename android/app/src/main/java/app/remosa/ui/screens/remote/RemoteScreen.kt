@@ -1,5 +1,12 @@
 package app.remosa.ui.screens.remote
 
+import app.remosa.ui.components.WakeHelp
+import app.remosa.core.trust.DeviceEntry
+import app.remosa.connection.WakeState
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -27,28 +34,25 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -69,10 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,22 +83,43 @@ import app.remosa.R
 import app.remosa.connection.Notice
 import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.KeyboardSession
+import app.remosa.ui.components.PrimaryButton
 import app.remosa.ui.components.HeroIllustration
 import app.remosa.ui.components.Scene
 import app.remosa.ui.components.StatusDot
 import app.remosa.ui.components.failureBody
 import app.remosa.ui.components.failureTitle
+import app.remosa.ui.components.raised
+import app.remosa.ui.screens.files.FilesPageRoute
+import app.remosa.ui.screens.files.openedText
+import app.remosa.ui.screens.screen.ScreenPageRoute
+import app.remosa.ui.theme.Haptics
 import app.remosa.ui.theme.Spacing
 import app.remosa.ui.theme.RemosaTheme
 import app.remosa.ui.theme.rememberHaptics
 
-/** From this width on there is room for the PC's name and for icons beside the names of the tabs. */
+/** From this width on there is room for the PC's name. */
 private val RoomyWidth = 600.dp
+
+/** What the chip and the gap beside it take from the row it shares with the page bar. */
+private val ChipRoom = 64.dp
 
 enum class RemoteMode(val icon: ImageVector, val label: Int) {
     PAD(Icons.Rounded.Mouse, R.string.remote_mode_pad),
     KEYS(Icons.Rounded.Keyboard, R.string.remote_mode_keys),
+    COMMANDS(Icons.Rounded.Bolt, R.string.remote_mode_commands),
     MEDIA(Icons.Rounded.PlayCircle, R.string.remote_mode_media),
+    FILES(Icons.Rounded.Folder, R.string.remote_mode_files),
+    SCREEN(Icons.Rounded.DesktopWindows, R.string.remote_screen),
+}
+
+/** The pages this connection can fill. What a PC (or Bluetooth) cannot do has no page. */
+private fun pagesOf(state: RemoteUiState): List<RemoteMode> = RemoteMode.values().filter { page ->
+    when (page) {
+        RemoteMode.FILES -> state.filesAvailable
+        RemoteMode.SCREEN -> state.screenAvailable
+        else -> true
+    }
 }
 
 /** The remote control wired to its view model, with the brief messages it shows. */
@@ -129,6 +151,9 @@ fun RemoteRoute(
             snackbar.showSnackbar(text)
         }
     }
+    LaunchedEffect(viewModel) {
+        viewModel.openResults.collect { snackbar.showSnackbar(resources.getString(openedText(it.problem), it.name)) }
+    }
 
     RemoteScreen(
         state = state,
@@ -136,7 +161,11 @@ fun RemoteRoute(
         keyboard = viewModel.keyboard,
         snackbar = snackbar,
         onGoToDevices = onGoToDevices,
-        onOpenScreen = onOpenScreen,
+        screenPage = { haptics -> ScreenPageRoute(viewModel, haptics, onFullView = onOpenScreen) },
+        filesPage = {
+            val files by viewModel.files.collectAsStateWithLifecycle()
+            FilesPageRoute(files, viewModel)
+        },
         modifier = modifier,
     )
 }
@@ -149,11 +178,14 @@ fun RemoteScreen(
     keyboard: KeyboardSession,
     onGoToDevices: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenScreen: () -> Unit = {},
+    screenPage: @Composable (Haptics) -> Unit = {},
+    filesPage: @Composable () -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
-    var mode by rememberSaveable { mutableStateOf(RemoteMode.PAD) }
-    val keyboardUi = rememberKeyboardUiState()
+    var chosen by rememberSaveable { mutableStateOf(RemoteMode.PAD) }
+    val pages = pagesOf(state)
+    // A page that the next PC does not have is not lost, only not shown.
+    val mode = if (chosen in pages) chosen else RemoteMode.PAD
     var details by remember { mutableStateOf(false) }
     var gestures by remember { mutableStateOf(false) }
     val haptics = rememberHaptics(state.preferences.hapticFeedback)
@@ -169,7 +201,12 @@ fun RemoteScreen(
         // instead of the chrome of a remote that cannot be used.
         if (!usable) {
             Box(Modifier.padding(padding).fillMaxSize().statusBarsPadding()) {
-                NotConnected(state.connection, onGoToDevices)
+                val wake = state.wake
+                when {
+                    wake != null -> Waking(wake, actions, onGoToDevices)
+                    state.asleep != null -> Asleep(state.asleep, actions, onGoToDevices)
+                    else -> NotConnected(state.connection, onGoToDevices)
+                }
             }
             return@Scaffold
         }
@@ -181,17 +218,15 @@ fun RemoteScreen(
         ) {
             val landscape = maxWidth > maxHeight
             val roomy = maxWidth >= RoomyWidth
-            // Turning the phone changes which keyboard fits it, so a choice made before the turn is forgotten.
-            // This is here, not in the Keys tab, which is rebuilt every time it is opened.
-            LaunchedEffect(landscape) { keyboardUi.chosenPcLayout = null }
             val content: @Composable (Modifier) -> Unit = { contentModifier ->
                 RemoteContent(
                     state = state,
                     actions = actions,
                     keyboard = keyboard,
-                    keyboardUi = keyboardUi,
                     mode = mode,
                     haptics = haptics,
+                    screenPage = screenPage,
+                    filesPage = filesPage,
                     modifier = contentModifier,
                 )
             }
@@ -208,7 +243,7 @@ fun RemoteScreen(
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         ConnectionChip(state.connection, state.transport, compact = true, onClick = { details = true })
-                        ModeRail(mode, onSelect = { mode = it }, onOpenScreen = onOpenScreen.takeIf { state.screenAvailable })
+                        PageRail(pages, mode, onSelect = { chosen = it }, modifier = Modifier.weight(1f))
                     }
                     content(
                         Modifier
@@ -227,20 +262,18 @@ fun RemoteScreen(
                         .padding(horizontal = Spacing.screen),
                     verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
-                    // One row, so that the pad has the rest. The PC's name, its delay and the gestures are behind the chip.
+                    // One row, so that the page has the rest. The PC's name, its delay and the gestures are behind
+                    // the chip. When the names of the pages would be cut there, they get a row of their own.
+                    val shared = pageBarFits(pages, this@BoxWithConstraints.maxWidth - Spacing.screen * 2 - ChipRoom)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ConnectionChip(state.connection, state.transport, compact = !roomy, onClick = { details = true })
-                        ModeSwitcher(mode, icons = roomy, onSelect = { mode = it }, modifier = Modifier.weight(1f))
-                        if (state.screenAvailable) {
-                            FilledTonalIconButton(onClick = onOpenScreen) {
-                                Icon(Icons.Rounded.DesktopWindows, contentDescription = stringResource(R.string.remote_screen))
-                            }
-                        }
+                        ConnectionChip(state.connection, state.transport, compact = shared && !roomy, onClick = { details = true })
+                        if (shared) PageBar(pages, mode, onSelect = { chosen = it }, modifier = Modifier.weight(1f))
                     }
+                    if (!shared) PageBar(pages, mode, onSelect = { chosen = it }, modifier = Modifier.fillMaxWidth())
                     content(Modifier.weight(1f).fillMaxWidth().padding(bottom = Spacing.md))
                 }
             }
@@ -264,14 +297,15 @@ private fun RemoteContent(
     state: RemoteUiState,
     actions: RemoteActions,
     keyboard: KeyboardSession,
-    keyboardUi: KeyboardUiState,
     mode: RemoteMode,
-    haptics: app.remosa.ui.theme.Haptics,
+    haptics: Haptics,
+    screenPage: @Composable (Haptics) -> Unit,
+    filesPage: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier) {
         Column(Modifier.fillMaxSize()) {
-            // The Keys tab shows its modifiers itself. Anywhere else, one that is still on has to be
+            // The keyboard shows its modifiers itself. Anywhere else, one that is still on has to be
             // seen, and it takes its own room rather than covering a control.
             if (mode != RemoteMode.KEYS) {
                 ModifierHud(keyboard, Modifier.align(Alignment.CenterHorizontally).padding(bottom = Spacing.sm))
@@ -283,9 +317,12 @@ private fun RemoteContent(
                     label = "remoteMode",
                 ) { current ->
                     when (current) {
-                        RemoteMode.PAD -> TouchpadTab(state, actions, haptics)
-                        RemoteMode.KEYS -> KeyboardTab(state, actions, keyboard, haptics, ui = keyboardUi)
-                        RemoteMode.MEDIA -> MediaTab(state, actions, haptics)
+                        RemoteMode.PAD -> TouchpadTab(state, actions::send, haptics)
+                        RemoteMode.KEYS -> KeyboardTab(state, keyboard, haptics)
+                        RemoteMode.COMMANDS -> CommandsTab(state, actions, keyboard, haptics)
+                        RemoteMode.MEDIA -> MediaTab(state, actions, keyboard, haptics)
+                        RemoteMode.FILES -> filesPage()
+                        RemoteMode.SCREEN -> screenPage(haptics)
                     }
                 }
             }
@@ -319,8 +356,9 @@ private fun ReconnectingOverlay() {
     }
 }
 
+/** One message in the middle of the page, and what to do about it. */
 @Composable
-private fun NotConnected(connection: ConnectionState, onGoToDevices: () -> Unit) {
+private fun Message(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -328,86 +366,83 @@ private fun NotConnected(connection: ConnectionState, onGoToDevices: () -> Unit)
             .padding(Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.lg, Alignment.CenterVertically),
-    ) {
-        HeroIllustration(Scene.PHONE_AND_PC, Modifier.padding(horizontal = Spacing.xl))
-        when (connection) {
-            is ConnectionState.Failed -> {
-                Text(failureTitle(connection.reason, connection.deviceName), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                Text(
-                    failureBody(connection.reason, connection.deviceName, connection.hint),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            is ConnectionState.Connecting -> {
-                CircularProgressIndicator()
-                Text(stringResource(R.string.devices_connecting_to, connection.deviceName), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            }
-            else -> {
-                Text(stringResource(R.string.remote_not_connected_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                Text(
-                    stringResource(R.string.remote_not_connected_body),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-        Button(onClick = onGoToDevices) { Text(stringResource(R.string.remote_go_to_devices)) }
+        content = content,
+    )
+}
+
+@Composable
+private fun MessageText(text: String) = Text(
+    text,
+    style = MaterialTheme.typography.bodyLarge,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    textAlign = TextAlign.Center,
+)
+
+/** While the PC sleeps nothing here reaches it, so there is nothing here but the button that wakes it. */
+@Composable
+private fun Asleep(pc: DeviceEntry, actions: RemoteActions, onGoToDevices: () -> Unit) = Message {
+    Icon(Icons.Rounded.Bedtime, contentDescription = null, modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(stringResource(R.string.failure_asleep_title, pc.name), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+    if (pc.wakeAddresses.isNotEmpty()) {
+        MessageText(stringResource(R.string.failure_asleep_body))
+        WakeButton(pc, actions)
+    } else {
+        MessageText(stringResource(R.string.failure_lost_body))
     }
+    TextButton(onClick = onGoToDevices) { Text(stringResource(R.string.remote_go_to_devices)) }
+}
+
+@Composable
+private fun Waking(wake: WakeState, actions: RemoteActions, onGoToDevices: () -> Unit) = Message {
+    when (wake) {
+        is WakeState.Waking -> {
+            CircularProgressIndicator()
+            Text(stringResource(R.string.remote_waking, wake.entry.name), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            MessageText(stringResource(R.string.remote_waking_body))
+            OutlinedButton(onClick = actions::dismissWake) { Text(stringResource(R.string.devices_wake_stop)) }
+        }
+        is WakeState.NoAnswer -> {
+            Text(stringResource(R.string.devices_wake_failed_title, wake.entry.name), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            WakeHelp()
+            WakeButton(wake.entry, actions)
+            TextButton(onClick = { actions.dismissWake(); onGoToDevices() }) { Text(stringResource(R.string.remote_go_to_devices)) }
+        }
+    }
+}
+
+@Composable
+private fun WakeButton(pc: DeviceEntry, actions: RemoteActions) {
+    PrimaryButton(
+        onClick = { actions.wake(pc) },
+        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+        contentPadding = PaddingValues(20.dp),
+    ) {
+        Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.padding(end = Spacing.sm))
+        Text(stringResource(R.string.remote_wake, pc.name), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun NotConnected(connection: ConnectionState, onGoToDevices: () -> Unit) = Message {
+    HeroIllustration(Scene.PHONE_AND_PC, Modifier.padding(horizontal = Spacing.xl))
+    when (connection) {
+        is ConnectionState.Failed -> {
+            Text(failureTitle(connection.reason, connection.deviceName), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            MessageText(failureBody(connection.reason, connection.deviceName, connection.hint))
+        }
+        is ConnectionState.Connecting -> {
+            CircularProgressIndicator()
+            Text(stringResource(R.string.devices_connecting_to, connection.deviceName), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        }
+        else -> {
+            Text(stringResource(R.string.remote_not_connected_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            MessageText(stringResource(R.string.remote_not_connected_body))
+        }
+    }
+    PrimaryButton(onClick = onGoToDevices) { Text(stringResource(R.string.remote_go_to_devices)) }
 }
 
 // ── Chrome ───────────────────────────────────────────────────────────
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ModeSwitcher(mode: RemoteMode, icons: Boolean, onSelect: (RemoteMode) -> Unit, modifier: Modifier = Modifier) {
-    SingleChoiceSegmentedButtonRow(modifier) {
-        RemoteMode.values().forEachIndexed { index, item ->
-            SegmentedButton(
-                selected = mode == item,
-                onClick = { onSelect(item) },
-                shape = SegmentedButtonDefaults.itemShape(index, RemoteMode.values().size),
-                // On a phone there is room for the words or the icons, and the words say more.
-                icon = { if (icons) SegmentedButtonDefaults.Icon(active = mode == item) { Icon(item.icon, contentDescription = null, modifier = Modifier.width(18.dp)) } },
-                label = { Text(stringResource(item.label), maxLines = 1) },
-            )
-        }
-    }
-}
-
-/** The vertical equivalent for landscape, where height is precious. */
-@Composable
-private fun ModeRail(mode: RemoteMode, onSelect: (RemoteMode) -> Unit, onOpenScreen: (() -> Unit)?) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
-        for (item in RemoteMode.values()) {
-            val selected = mode == item
-            RailItem(
-                item.icon, item.label, onClick = { onSelect(item) },
-                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                modifier = Modifier.semantics { role = Role.Tab; this.selected = selected },
-            )
-        }
-        if (onOpenScreen != null) {
-            RailItem(Icons.Rounded.DesktopWindows, R.string.remote_screen, onOpenScreen, MaterialTheme.colorScheme.surfaceContainerHigh)
-        }
-    }
-}
-
-@Composable
-private fun RailItem(icon: ImageVector, label: Int, onClick: () -> Unit, color: Color, modifier: Modifier = Modifier) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = color, modifier = modifier.width(72.dp)) {
-        Column(
-            Modifier.padding(vertical = Spacing.sm),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-        ) {
-            Icon(icon, contentDescription = null)
-            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
 
 /** Who the phone is connected to, always in view, and tappable for the details. */
 @Composable
@@ -432,13 +467,15 @@ private fun ConnectionChip(
     }
     Surface(
         onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(18.dp),
+        color = Color.Transparent,
+        modifier = modifier
+            .raised(MaterialTheme.colorScheme.surfaceContainerHigh, corner = 18.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(
-            modifier = Modifier.heightIn(min = 40.dp).padding(horizontal = Spacing.md, vertical = Spacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            modifier = Modifier.heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StatusDot(color)
@@ -491,7 +528,7 @@ private fun ConnectionDetailsSheet(
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 OutlinedButton(onClick = onSwitch, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.remote_switch_device)) }
-                Button(onClick = onDisconnect, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.devices_disconnect)) }
+                PrimaryButton(onClick = onDisconnect, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.devices_disconnect)) }
             }
             TextButton(onClick = onGestures, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null, modifier = Modifier.padding(end = Spacing.sm).size(18.dp))

@@ -1,6 +1,7 @@
 package app.remosa.ui.screens.remote
 
 import android.os.SystemClock
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -48,6 +49,7 @@ private val DigitUsages = intArrayOf(
     HidKeyCodes.NUM_1, HidKeyCodes.NUM_2, HidKeyCodes.NUM_3, HidKeyCodes.NUM_4, HidKeyCodes.NUM_5,
     HidKeyCodes.NUM_6, HidKeyCodes.NUM_7, HidKeyCodes.NUM_8, HidKeyCodes.NUM_9, HidKeyCodes.NUM_0,
 )
+private const val ROWS = 8
 private const val DigitLabels = "1234567890"
 private const val DigitShifted = "!@#$%^&*()"
 
@@ -72,14 +74,16 @@ private val CommaDot = listOf(Symbol(",", "<", HidKeyCodes.COMMA), Symbol(".", "
  * stays on, and held on its own it is pressed by itself, which is what opens the Start menu.
  *
  * Each key's touch area reaches the middle of the gap around it, so nothing between two keys is a
- * dead spot. With [compact] the keys are shorter, to fit a phone held sideways.
+ * dead spot. The keys share out whatever height there is.
+ *
+ * [beforeKey] runs before every key, so that text typed on the line reaches the PC ahead of it.
  */
 @Composable
 fun KeyGrid(
     keyboard: KeyboardSession,
     haptics: Haptics,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
+    beforeKey: () -> Unit = {},
 ) {
     // The session says when a modifier changes through this state. Reading it here, in the body,
     // is what makes the grid redraw: Compose ignores a parameter that the body never reads, so
@@ -90,50 +94,50 @@ fun KeyGrid(
     val shifted = remember(version) { keyboard.modifiers().leftShift }
     val states = remember(version) { ModifierKey.values().associateWith { keyboard.visualState(it) } }
 
-    val keyHeight = if (compact) 34.dp else 46.dp
-    val functionHeight = if (compact) 30.dp else 38.dp
-
-    Column(modifier.fillMaxWidth()) {
-        KeyRow { for (n in 1..12) TypeKey("F$n", HidKeyCodes.F1 + n - 1, keyboard, haptics, height = functionHeight) }
-        KeyRow {
-            TypeKey("Esc", HidKeyCodes.ESC, keyboard, haptics, height = keyHeight)
-            TypeKey("Tab", HidKeyCodes.TAB, keyboard, haptics, height = keyHeight)
-            TypeKey("Ins", HidKeyCodes.INSERT, keyboard, haptics, height = keyHeight)
-            TypeKey("Del", HidKeyCodes.DELETE, keyboard, haptics, height = keyHeight)
-            TypeKey("Home", HidKeyCodes.HOME, keyboard, haptics, height = keyHeight)
-            TypeKey("End", HidKeyCodes.END, keyboard, haptics, height = keyHeight)
-            TypeKey("PgUp", HidKeyCodes.PAGE_UP, keyboard, haptics, height = keyHeight)
-            TypeKey("PgDn", HidKeyCodes.PAGE_DOWN, keyboard, haptics, height = keyHeight)
-            TypeKey("PrtSc", HidKeyCodes.PRINT_SCREEN, keyboard, haptics, height = keyHeight)
-        }
-        KeyRow {
-            for (i in DigitLabels.indices) {
-                val label = if (shifted) DigitShifted[i].toString() else DigitLabels[i].toString()
-                TypeKey(label, DigitUsages[i], keyboard, haptics, height = keyHeight, description = DigitLabels[i].toString())
-            }
-            TypeKey(null, HidKeyCodes.BACKSPACE, keyboard, haptics, height = keyHeight, weight = 1.5f, icon = Icons.AutoMirrored.Rounded.Backspace, description = "Backspace")
-        }
-        for ((index, row) in LetterRows.withIndex()) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val keyHeight = maxHeight / ROWS
+        Column(Modifier.fillMaxWidth()) {
+            KeyRow { for (n in 1..12) TypeKey("F$n", HidKeyCodes.F1 + n - 1, keyboard, haptics, beforeKey, height = keyHeight) }
             KeyRow {
-                if (index == 2) ModKey(ModifierKey.SHIFT, HostProfile.shift.symbol, HostProfile.shift.spokenName, states.getValue(ModifierKey.SHIFT), keyboard, haptics, keyHeight, weight = 1.5f)
-                for ((i, letter) in row.first.withIndex()) {
-                    val label = if (shifted) letter.uppercaseChar().toString() else letter.toString()
-                    TypeKey(label, row.second[i], keyboard, haptics, height = keyHeight, description = letter.toString())
-                }
-                if (index == 1) TypeKey("Enter", HidKeyCodes.ENTER, keyboard, haptics, height = keyHeight, weight = 1.7f)
-                if (index == 2) for (symbol in CommaDot) SymbolKey(symbol, shifted, keyboard, haptics, keyHeight)
+                TypeKey("Esc", HidKeyCodes.ESC, keyboard, haptics, beforeKey, height = keyHeight)
+                TypeKey("Tab", HidKeyCodes.TAB, keyboard, haptics, beforeKey, height = keyHeight)
+                TypeKey("Ins", HidKeyCodes.INSERT, keyboard, haptics, beforeKey, height = keyHeight)
+                TypeKey("Del", HidKeyCodes.DELETE, keyboard, haptics, beforeKey, height = keyHeight)
+                TypeKey("Home", HidKeyCodes.HOME, keyboard, haptics, beforeKey, height = keyHeight)
+                TypeKey("End", HidKeyCodes.END, keyboard, haptics, beforeKey, height = keyHeight)
+                TypeKey("PgUp", HidKeyCodes.PAGE_UP, keyboard, haptics, beforeKey, height = keyHeight)
+                TypeKey("PgDn", HidKeyCodes.PAGE_DOWN, keyboard, haptics, beforeKey, height = keyHeight)
+                TypeKey("PrtSc", HidKeyCodes.PRINT_SCREEN, keyboard, haptics, beforeKey, height = keyHeight)
             }
-        }
-        KeyRow { for (symbol in SymbolRow) SymbolKey(symbol, shifted, keyboard, haptics, keyHeight) }
-        KeyRow {
-            ModKey(ModifierKey.CTRL, HostProfile.ctrl.symbol, HostProfile.ctrl.spokenName, states.getValue(ModifierKey.CTRL), keyboard, haptics, keyHeight, weight = 1.45f)
-            ModKey(ModifierKey.META, HostProfile.meta.symbol, HostProfile.meta.spokenName, states.getValue(ModifierKey.META), keyboard, haptics, keyHeight, weight = 1.45f)
-            ModKey(ModifierKey.ALT, HostProfile.alt.symbol, HostProfile.alt.spokenName, states.getValue(ModifierKey.ALT), keyboard, haptics, keyHeight, weight = 1.45f)
-            TypeKey("Space", HidKeyCodes.SPACE, keyboard, haptics, height = keyHeight, weight = 3.0f)
-            TypeKey(null, HidKeyCodes.LEFT, keyboard, haptics, height = keyHeight, icon = Icons.AutoMirrored.Rounded.ArrowBack, description = stringResource(R.string.key_left))
-            TypeKey(null, HidKeyCodes.DOWN, keyboard, haptics, height = keyHeight, icon = Icons.Rounded.ArrowDownward, description = stringResource(R.string.key_down))
-            TypeKey(null, HidKeyCodes.UP, keyboard, haptics, height = keyHeight, icon = Icons.Rounded.ArrowUpward, description = stringResource(R.string.key_up))
-            TypeKey(null, HidKeyCodes.RIGHT, keyboard, haptics, height = keyHeight, icon = Icons.AutoMirrored.Rounded.ArrowForward, description = stringResource(R.string.key_right))
+            KeyRow {
+                for (i in DigitLabels.indices) {
+                    val label = if (shifted) DigitShifted[i].toString() else DigitLabels[i].toString()
+                    TypeKey(label, DigitUsages[i], keyboard, haptics, beforeKey, height = keyHeight, description = DigitLabels[i].toString())
+                }
+                TypeKey(null, HidKeyCodes.BACKSPACE, keyboard, haptics, beforeKey, height = keyHeight, weight = 1.5f, icon = Icons.AutoMirrored.Rounded.Backspace, description = "Backspace")
+            }
+            for ((index, row) in LetterRows.withIndex()) {
+                KeyRow {
+                    if (index == 2) ModKey(ModifierKey.SHIFT, HostProfile.shift.symbol, HostProfile.shift.spokenName, states.getValue(ModifierKey.SHIFT), keyboard, haptics, beforeKey, keyHeight, weight = 1.5f)
+                    for ((i, letter) in row.first.withIndex()) {
+                        val label = if (shifted) letter.uppercaseChar().toString() else letter.toString()
+                        TypeKey(label, row.second[i], keyboard, haptics, beforeKey, height = keyHeight, description = letter.toString())
+                    }
+                    if (index == 1) TypeKey("Enter", HidKeyCodes.ENTER, keyboard, haptics, beforeKey, height = keyHeight, weight = 1.7f)
+                    if (index == 2) for (symbol in CommaDot) SymbolKey(symbol, shifted, keyboard, haptics, beforeKey, keyHeight)
+                }
+            }
+            KeyRow { for (symbol in SymbolRow) SymbolKey(symbol, shifted, keyboard, haptics, beforeKey, keyHeight) }
+            KeyRow {
+                ModKey(ModifierKey.CTRL, HostProfile.ctrl.symbol, HostProfile.ctrl.spokenName, states.getValue(ModifierKey.CTRL), keyboard, haptics, beforeKey, keyHeight, weight = 1.45f)
+                ModKey(ModifierKey.META, HostProfile.meta.symbol, HostProfile.meta.spokenName, states.getValue(ModifierKey.META), keyboard, haptics, beforeKey, keyHeight, weight = 1.45f)
+                ModKey(ModifierKey.ALT, HostProfile.alt.symbol, HostProfile.alt.spokenName, states.getValue(ModifierKey.ALT), keyboard, haptics, beforeKey, keyHeight, weight = 1.45f)
+                TypeKey("Space", HidKeyCodes.SPACE, keyboard, haptics, beforeKey, height = keyHeight, weight = 3.0f)
+                TypeKey(null, HidKeyCodes.LEFT, keyboard, haptics, beforeKey, height = keyHeight, icon = Icons.AutoMirrored.Rounded.ArrowBack, description = stringResource(R.string.key_left))
+                TypeKey(null, HidKeyCodes.DOWN, keyboard, haptics, beforeKey, height = keyHeight, icon = Icons.Rounded.ArrowDownward, description = stringResource(R.string.key_down))
+                TypeKey(null, HidKeyCodes.UP, keyboard, haptics, beforeKey, height = keyHeight, icon = Icons.Rounded.ArrowUpward, description = stringResource(R.string.key_up))
+                TypeKey(null, HidKeyCodes.RIGHT, keyboard, haptics, beforeKey, height = keyHeight, icon = Icons.AutoMirrored.Rounded.ArrowForward, description = stringResource(R.string.key_right))
+            }
         }
     }
 }
@@ -150,6 +154,7 @@ private fun RowScope.TypeKey(
     usage: Int,
     keyboard: KeyboardSession,
     haptics: Haptics,
+    beforeKey: () -> Unit,
     height: Dp,
     weight: Float = 1f,
     icon: ImageVector? = null,
@@ -161,15 +166,15 @@ private fun RowScope.TypeKey(
         description = description,
         height = height,
         weight = weight,
-        onDown = { keyboard.press(usage) },
+        onDown = { beforeKey(); keyboard.press(usage) },
         onUp = { keyboard.release(usage) },
         haptics = haptics,
     )
 }
 
 @Composable
-private fun RowScope.SymbolKey(symbol: Symbol, shifted: Boolean, keyboard: KeyboardSession, haptics: Haptics, height: Dp) {
-    TypeKey(if (shifted) symbol.shifted else symbol.plain, symbol.usage, keyboard, haptics, height = height, description = symbol.plain)
+private fun RowScope.SymbolKey(symbol: Symbol, shifted: Boolean, keyboard: KeyboardSession, haptics: Haptics, beforeKey: () -> Unit, height: Dp) {
+    TypeKey(if (shifted) symbol.shifted else symbol.plain, symbol.usage, keyboard, haptics, beforeKey, height = height, description = symbol.plain)
 }
 
 /** A modifier key: held while touched, or latched by tapping (see [KeyboardSession]). */
@@ -181,6 +186,7 @@ private fun RowScope.ModKey(
     state: ModifierState,
     keyboard: KeyboardSession,
     haptics: Haptics,
+    beforeKey: () -> Unit,
     height: Dp,
     weight: Float,
 ) {
@@ -197,7 +203,7 @@ private fun RowScope.ModKey(
         state = state,
         isModifier = true,
         stateText = stateText,
-        onDown = { keyboard.holdModifier(key, SystemClock.uptimeMillis()) },
+        onDown = { beforeKey(); keyboard.holdModifier(key, SystemClock.uptimeMillis()) },
         onUp = { keyboard.releaseModifier(key, SystemClock.uptimeMillis()) },
         haptics = haptics,
     )

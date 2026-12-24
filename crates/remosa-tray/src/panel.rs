@@ -16,6 +16,7 @@
 //!  - the page loads nothing from anywhere else and a strict content policy says so.
 
 use crate::signin::SignInView;
+use crate::waking::WakingView;
 use qrcode::render::svg;
 use qrcode::{EcLevel, QrCode};
 use remosa_crypto::{random_token, secrets_equal};
@@ -47,6 +48,10 @@ pub trait Control: Send + Sync + 'static {
     /// Turns that on (or brings it up to date) or off. Windows asks for an administrator first, so it does not wait:
     /// the page watches [`Control::sign_in`].
     fn set_sign_in(&self, on: bool);
+    /// What may wake this computer over the network.
+    fn waking(&self) -> WakingView;
+    /// Leaves only the phone's Wake button. Windows asks for an administrator first, so it does not wait either.
+    fn only_wake_button(&self);
     fn quit(&self);
 }
 
@@ -292,6 +297,10 @@ fn respond(context: &Context, request: &Request) -> Reply {
             context.control.set_sign_in(on);
             Reply::text(204, "")
         }
+        (Method::Post, "only-wake-button") => {
+            context.control.only_wake_button();
+            Reply::text(204, "")
+        }
         (Method::Post, "autostart") => {
             let on = query.split('&').any(|pair| pair == "on=1");
             match context.control.set_autostart(on) {
@@ -333,9 +342,10 @@ impl Context {
             status: 200,
             content_type: "application/json",
             body: format!(
-                "{{\"paired\":{},\"connected\":{},\"update\":{},\"sign_in\":{}}}",
+                "{{\"paired\":{},\"connected\":{},\"waking\":{},\"update\":{},\"sign_in\":{}}}",
                 status.paired,
                 status.connected,
+                waking_json(&self.control.waking()),
                 update_json(&self.control.update()),
                 sign_in_json(&self.control.sign_in()),
             )
@@ -481,14 +491,22 @@ fn update_json(view: &UpdateView) -> String {
     )
 }
 
-/// How things are with the sign-in screen, as JSON. The message is shown with `textContent`.
+/// How things are with the sign-in screen, as JSON.
 fn sign_in_json(view: &SignInView) -> String {
+    state_json(view.phase.name(), view.message.as_deref())
+}
+
+/// What may wake this computer, as JSON.
+fn waking_json(view: &WakingView) -> String {
+    state_json(view.state.name(), view.message.as_deref())
+}
+
+/// The message is shown with `textContent`.
+fn state_json(state: &str, message: Option<&str>) -> String {
     format!(
         "{{\"state\":{},\"message\":{}}}",
-        json_string(view.phase.name()),
-        view.message
-            .as_deref()
-            .map_or("null".to_owned(), json_string),
+        json_string(state),
+        message.map_or("null".to_owned(), json_string),
     )
 }
 
@@ -513,10 +531,10 @@ fn render_page(data: &PageData<'_>) -> String {
             escape(&data.addresses)
         )
     };
-    let (toggle_value, toggle_label) = if data.autostart {
-        ("0", "Starts at login: on")
+    let (toggle_value, toggle_state) = if data.autostart {
+        ("0", "true")
     } else {
-        ("1", "Starts at login: off")
+        ("1", "false")
     };
 
     format!(
@@ -534,19 +552,23 @@ fn render_page(data: &PageData<'_>) -> String {
 <svg viewBox=\"0 0 108 108\" aria-hidden=\"true\"><defs><linearGradient id=\"bg\" x2=\"1\" y2=\"1\"><stop stop-color=\"#ff8a4c\"/><stop offset=\"1\" stop-color=\"#e0352b\"/></linearGradient></defs><rect width=\"108\" height=\"108\" rx=\"24\" fill=\"url(#bg)\"/>\
 <path fill=\"#fff\" d=\"M24.54,83.85L24.54,23.51Q24.54,20.81 26.45,18.91Q28.35,17 31.05,17L54.78,17Q64.89,17 72.04,24.15Q79.19,31.3 79.19,41.41Q79.19,51.38 72.23,58.47L61.71,50.46Q62.29,50.01 62.84,49.46Q66.17,46.13 66.17,41.41Q66.17,36.69 62.84,33.35Q59.5,30.02 54.78,30.02L37.56,30.02L37.56,52.8L49.36,52.8L49.36,65.82L37.56,65.82L37.56,83.85Q37.56,86.55 35.65,88.45Q33.75,90.36 31.05,90.36Q28.35,90.36 26.45,88.45Q24.54,86.55 24.54,83.85Z\"/>\
 <path fill=\"#ffe27a\" d=\"M53.43,49.27L53.43,85.15L62.99,76.65L69.37,91L77.61,87.28L71.23,73.19L83.46,72.13Z\"/></svg>\n\
-<h1>Pair a phone</h1>\n\
+<h1>Remosa</h1>\n\
+<p id=\"status\" class=\"status\">{status}</p>\n\
 </header>\n\
 <section id=\"update\" class=\"notice\" hidden>\n\
 <h2 id=\"update-title\"></h2>\n\
 <p id=\"update-text\"></p>\n\
 <progress id=\"update-progress\" max=\"100\" hidden></progress>\n\
-<button type=\"button\" id=\"update-button\" hidden>Install and restart</button>\n\
+<button type=\"button\" id=\"update-button\" class=\"go\" hidden>Install and restart</button>\n\
 <a id=\"update-link\" target=\"_blank\" rel=\"noreferrer noopener\" hidden>What changed</a>\n\
 </section>\n\
-<section id=\"code\" class=\"card\">\n\
+<div class=\"columns\">\n\
+<section class=\"panel pair\">\n\
+<h2>Pair a phone</h2>\n\
+<div id=\"code\">\n\
 <div class=\"qr\" role=\"img\" aria-label=\"QR code for pairing a phone with {name}\">{qr}</div>\n\
 <p class=\"timer\">Good for <span id=\"countdown\">{clock}</span>, and for one phone.</p>\n\
-</section>\n\
+</div>\n\
 <ol id=\"steps\" class=\"steps\">\n\
 <li>Open Remosa on your phone, on the same Wi-Fi as this computer.</li>\n\
 <li>Tap <b>Scan QR code</b> and point the camera at the code above.</li>\n\
@@ -555,29 +577,47 @@ fn render_page(data: &PageData<'_>) -> String {
 <p id=\"done\" class=\"done\" hidden>&#10003; Paired. You can close this page.</p>\n\
 <div id=\"expired\" class=\"expired\" hidden>\n\
 <p>This code has run out.</p>\n\
-<form method=\"post\" action=\"new\"><button type=\"submit\">Show a new code</button></form>\n\
+<form method=\"post\" action=\"new\"><button type=\"submit\" class=\"go\">Show a new code</button></form>\n\
 </div>\n\
-<details>\n\
+</section>\n\
+<div class=\"side\">\n\
+<section class=\"panel\">\n\
+<div class=\"row\">\n\
+<div><h2 id=\"autostart-name\">Start with Windows</h2><p>Remosa is ready as soon as you sign in.</p></div>\n\
+<form method=\"post\" action=\"autostart?on={toggle_value}\"><button type=\"submit\" class=\"switch\" role=\"switch\" aria-checked=\"{toggle_state}\" aria-labelledby=\"autostart-name\"></button></form>\n\
+</div>\n\
+<div class=\"row\">\n\
+<div><h2>Sign-in screen</h2><p id=\"sign-in-text\"></p></div>\n\
+<div class=\"keys\"><button type=\"button\" id=\"sign-in-button\" hidden></button>\n\
+<button type=\"button\" id=\"sign-in-off\" hidden>Turn off</button></div>\n\
+</div>\n\
+<div class=\"row\">\n\
+<div><h2>Waking this PC</h2><p id=\"waking-text\"></p></div>\n\
+<div class=\"keys\"><button type=\"button\" id=\"waking-button\" hidden>Allow only Wake</button></div>\n\
+</div>\n\
+</section>\n\
+<section class=\"panel\">\n\
+<div class=\"row\">\n\
+<div><h2>Updates</h2><p id=\"update-line\">Remosa {version}</p></div>\n\
+<div class=\"keys\"><button type=\"button\" id=\"check-updates\">Check now</button></div>\n\
+</div>\n\
+<div class=\"row\">\n\
+<div><h2 id=\"auto-name\">Look for updates every day</h2></div>\n\
+<button type=\"button\" id=\"auto-updates\" class=\"switch\" role=\"switch\" aria-checked=\"true\" aria-labelledby=\"auto-name\"></button>\n\
+</div>\n\
+</section>\n\
+<details class=\"panel\">\n\
 <summary>This PC</summary>\n\
 <p>Name: <code>{name}</code><br>Fingerprint: <code>{fingerprint}</code></p>\n\
 <p>The code carries this PC's key, so there is nothing to compare. If you pair another way, the phone shows this fingerprint to check.</p>\n\
 <p>Remosa {version}{log_line}</p>\n\
 </details>\n\
 <footer>\n\
-<p id=\"status\" class=\"status\">{status}</p>\n\
-<form method=\"post\" action=\"autostart?on={toggle_value}\"><button type=\"submit\" class=\"quiet\">{toggle_label}</button></form>\n\
-<form method=\"post\" action=\"quit\"><button type=\"submit\" class=\"quiet\">Quit Remosa</button></form>\n\
-<p id=\"update-line\" class=\"status\">Remosa {version}</p>\n\
-<button type=\"button\" id=\"check-updates\" class=\"quiet\">Check for updates</button>\n\
-<button type=\"button\" id=\"auto-updates\" class=\"quiet\">Looks for updates: on</button>\n\
+<a href=\"https://github.com/{repository}/releases\" target=\"_blank\" rel=\"noreferrer noopener\">Releases</a>\n\
+<form method=\"post\" action=\"quit\"><button type=\"submit\">Quit Remosa</button></form>\n\
 </footer>\n\
-<section class=\"sign-in\">\n\
-<h2>Windows sign-in screen</h2>\n\
-<p id=\"sign-in-text\"></p>\n\
-<button type=\"button\" id=\"sign-in-button\" class=\"quiet\" hidden></button>\n\
-<button type=\"button\" id=\"sign-in-off\" class=\"quiet\" hidden>Turn off</button>\n\
-</section>\n\
-<p class=\"links\"><a href=\"https://github.com/{repository}/releases\" target=\"_blank\" rel=\"noreferrer noopener\">Releases</a></p>\n\
+</div>\n\
+</div>\n\
 </main>\n\
 <div id=\"state\" data-paired=\"{paired}\" data-seconds=\"{seconds}\" hidden></div>\n\
 <script src=\"app.js\"></script>\n\
@@ -625,6 +665,7 @@ fn escape(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::signin::Phase;
+    use crate::waking::State as WakingState;
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -645,6 +686,8 @@ mod tests {
         installs: AtomicUsize,
         sign_in: Mutex<SignInView>,
         sign_in_asked: Mutex<Vec<bool>>,
+        waking: Mutex<WakingView>,
+        wake_button_asked: AtomicUsize,
         names: Mutex<Vec<String>>,
         addresses: Mutex<Vec<std::net::Ipv4Addr>>,
     }
@@ -669,6 +712,11 @@ mod tests {
                     message: None,
                 }),
                 sign_in_asked: Mutex::default(),
+                waking: Mutex::new(WakingView {
+                    state: WakingState::OnlyTheButton,
+                    message: None,
+                }),
+                wake_button_asked: AtomicUsize::new(0),
                 names: Mutex::new(Vec::new()),
                 addresses: Mutex::new(vec![
                     std::net::Ipv4Addr::new(192, 168, 1, 20),
@@ -725,6 +773,12 @@ mod tests {
         }
         fn set_sign_in(&self, on: bool) {
             self.sign_in_asked.lock().unwrap().push(on);
+        }
+        fn waking(&self) -> WakingView {
+            self.waking.lock().unwrap().clone()
+        }
+        fn only_wake_button(&self) {
+            self.wake_button_asked.fetch_add(1, Ordering::SeqCst);
         }
         fn quit(&self) {
             self.quit.store(true, Ordering::SeqCst);
@@ -874,13 +928,44 @@ mod tests {
     }
 
     #[test]
+    fn what_may_wake_the_pc_is_shown_and_can_be_left_to_the_button() {
+        let fake = Fake::new();
+        let ctx = context(&fake);
+        let waking = || {
+            let status = body(&respond(&ctx, &get("/SECRET/status.json")));
+            let from = status.find("\"waking\":").expect("it is there");
+            let to = status.find(",\"update\":").unwrap();
+            status[from..to].to_owned()
+        };
+        assert_eq!(
+            waking(),
+            "\"waking\":{\"state\":\"button\",\"message\":null}"
+        );
+        *fake.waking.lock().unwrap() = WakingView {
+            state: WakingState::Others,
+            message: Some("No.".into()),
+        };
+        assert_eq!(
+            waking(),
+            "\"waking\":{\"state\":\"others\",\"message\":\"No.\"}"
+        );
+
+        assert_eq!(respond(&ctx, &post("/SECRET/only-wake-button")).status, 204);
+        let mut foreign = post("/SECRET/only-wake-button");
+        foreign.origin = Some("http://evil.example".into());
+        assert_eq!(respond(&ctx, &foreign).status, 403);
+        assert_eq!(respond(&ctx, &get("/SECRET/only-wake-button")).status, 404);
+        assert_eq!(fake.wake_button_asked.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn the_status_says_how_many_are_paired() {
         let fake = Fake::new();
         fake.paired.store(2, Ordering::SeqCst);
         let reply = respond(&context(&fake), &get("/SECRET/status.json"));
         assert_eq!(reply.content_type, "application/json");
         assert!(
-            body(&reply).starts_with("{\"paired\":2,\"connected\":0,\"update\":{"),
+            body(&reply).starts_with("{\"paired\":2,\"connected\":0,\"waking\":{"),
             "{}",
             body(&reply)
         );

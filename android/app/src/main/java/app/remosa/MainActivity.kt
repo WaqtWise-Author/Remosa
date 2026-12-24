@@ -3,8 +3,10 @@ package app.remosa
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -30,6 +32,7 @@ import app.remosa.ui.screens.remote.RemoteViewModel
 import app.remosa.ui.screens.settings.SettingsViewModel
 import app.remosa.ui.theme.RemosaTheme
 import app.remosa.update.UpdateViewModel
+import java.util.Locale
 
 /**
  * The only activity. It hosts the Compose UI and does what only an activity can: ask for
@@ -40,6 +43,15 @@ import app.remosa.update.UpdateViewModel
  * switch on staying connected in the background.
  */
 class MainActivity : ComponentActivity() {
+
+    /**
+     * The app speaks only English. On a phone in a language that reads from right to left it would otherwise be
+     * mirrored, and the PC's keyboard with it.
+     */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        applyOverrideConfiguration(Configuration().apply { setLocale(Locale.ENGLISH) })
+    }
 
     private val settings: SettingsViewModel by viewModels()
     private val devices: DevicesViewModel by viewModels()
@@ -135,6 +147,11 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         manager.onAppForegrounded()
+    }
+
+    override fun onStop() {
+        manager.onAppBackgrounded()
+        super.onStop()
     }
 
     /** A link opened while the app is running. */

@@ -84,6 +84,8 @@ internal data class ExtendedRoles(
     val padOutline: Int,
     /** The faint dot grid drawn on the touch surface. */
     val padGrid: Int,
+    /** The accent at its most vivid: whatever is on, chosen, or the way forward. For fills, never for text. */
+    val signal: Int, val onSignal: Int,
 ) {
     fun textPairs(surface: Int): List<ContrastRequirement> = listOf(
         ContrastRequirement("onSuccess/success", onSuccess, success, SchemeRoles.TEXT),
@@ -92,6 +94,7 @@ internal data class ExtendedRoles(
         ContrastRequirement("onWarningContainer/warningContainer", onWarningContainer, warningContainer, SchemeRoles.TEXT),
         ContrastRequirement("success/surface", success, surface, SchemeRoles.UI_COMPONENT),
         ContrastRequirement("warning/surface", warning, surface, SchemeRoles.UI_COMPONENT),
+        ContrastRequirement("onSignal/signal", onSignal, signal, SchemeRoles.TEXT),
         // The pad's border is what tells a thumb where the surface ends.
         ContrastRequirement("padOutline/surface", padOutline, surface, SchemeRoles.UI_COMPONENT),
     )
@@ -117,8 +120,17 @@ internal object ThemeEngine {
      * Material uses tones 40 and 80, at which orange is brown and beige. These are as close to the accent itself
      * as text in it can be and still be read on every surface.
      */
-    private const val PRIMARY_LIGHT = 46
+    private const val PRIMARY_LIGHT = 42
     private const val PRIMARY_DARK = 74
+
+    /** Vivid under a dark label, in both modes. */
+    private const val SIGNAL = 67
+
+    /**
+     * The body of the remote is a cool grey whatever the accent is, so that the accent is the only colour on it.
+     * Keys are lighter than the body and the row of pages is darker, in both modes.
+     */
+    private const val BODY_HUE = 255.0
 
     private const val MIN_ACCENT_CHROMA = 0.085
     private const val MAX_ACCENT_CHROMA = 0.20
@@ -135,31 +147,31 @@ internal object ThemeEngine {
         val chroma = accent.c.coerceIn(MIN_ACCENT_CHROMA, MAX_ACCENT_CHROMA)
 
         val primary = Palette(hue, chroma)
-        val secondary = Palette(hue, chroma * 0.30)
+        val secondary = Palette(BODY_HUE, 0.012)
         val tertiary = Palette((hue + 60.0) % 360.0, chroma * 0.50)
-        val neutral = Palette(hue, 0.012)
-        val neutralVariant = Palette(hue, 0.026)
+        val neutral = Palette(BODY_HUE, 0.008)
+        val neutralVariant = Palette(BODY_HUE, 0.016)
         val error = Palette(ERROR_HUE, 0.20)
 
         return if (dark) {
             SchemeRoles(
                 primary = primary.tone(PRIMARY_DARK), onPrimary = primary.tone(15),
-                primaryContainer = primary.tone(30), onPrimaryContainer = primary.tone(90),
+                primaryContainer = primary.tone(24), onPrimaryContainer = primary.tone(90),
                 secondary = secondary.tone(80), onSecondary = secondary.tone(20),
-                secondaryContainer = secondary.tone(30), onSecondaryContainer = secondary.tone(90),
+                secondaryContainer = secondary.tone(28), onSecondaryContainer = secondary.tone(93),
                 tertiary = tertiary.tone(80), onTertiary = tertiary.tone(20),
                 tertiaryContainer = tertiary.tone(30), onTertiaryContainer = tertiary.tone(90),
                 error = error.tone(80), onError = error.tone(20),
-                errorContainer = error.tone(30), onErrorContainer = error.tone(90),
-                background = neutral.tone(6), onBackground = neutral.tone(90),
-                surface = neutral.tone(6), onSurface = neutral.tone(90),
-                surfaceVariant = neutralVariant.tone(30), onSurfaceVariant = neutralVariant.tone(80),
+                errorContainer = Palette(ERROR_HUE, 0.06).tone(22), onErrorContainer = error.tone(90),
+                background = neutral.tone(8), onBackground = neutral.tone(93),
+                surface = neutral.tone(8), onSurface = neutral.tone(93),
+                surfaceVariant = neutralVariant.tone(26), onSurfaceVariant = neutralVariant.tone(72),
                 surfaceTint = primary.tone(PRIMARY_DARK),
-                surfaceDim = neutral.tone(6), surfaceBright = neutral.tone(24),
-                surfaceContainerLowest = neutral.tone(4), surfaceContainerLow = neutral.tone(10),
-                surfaceContainer = neutral.tone(12), surfaceContainerHigh = neutral.tone(17),
-                surfaceContainerHighest = neutral.tone(22),
-                outline = neutralVariant.tone(60), outlineVariant = neutralVariant.tone(30),
+                surfaceDim = neutral.tone(6), surfaceBright = neutral.tone(26),
+                surfaceContainerLowest = neutral.tone(5), surfaceContainerLow = neutral.tone(12),
+                surfaceContainer = neutral.tone(8), surfaceContainerHigh = neutral.tone(20),
+                surfaceContainerHighest = neutral.tone(4),
+                outline = neutralVariant.tone(60), outlineVariant = neutralVariant.tone(26),
                 scrim = neutral.tone(0),
                 inverseSurface = neutral.tone(90), inverseOnSurface = neutral.tone(20),
                 inversePrimary = primary.tone(40),
@@ -174,15 +186,15 @@ internal object ThemeEngine {
                 tertiaryContainer = tertiary.tone(90), onTertiaryContainer = tertiary.tone(10),
                 error = error.tone(40), onError = error.tone(100),
                 errorContainer = error.tone(90), onErrorContainer = error.tone(10),
-                background = neutral.tone(98), onBackground = neutral.tone(10),
-                surface = neutral.tone(98), onSurface = neutral.tone(10),
-                surfaceVariant = neutralVariant.tone(90), onSurfaceVariant = neutralVariant.tone(30),
+                background = neutral.tone(92), onBackground = neutral.tone(10),
+                surface = neutral.tone(92), onSurface = neutral.tone(10),
+                surfaceVariant = neutralVariant.tone(90), onSurfaceVariant = neutralVariant.tone(37),
                 surfaceTint = primary.tone(PRIMARY_LIGHT),
-                surfaceDim = neutral.tone(87), surfaceBright = neutral.tone(98),
+                surfaceDim = neutral.tone(86), surfaceBright = neutral.tone(99),
                 surfaceContainerLowest = neutral.tone(100), surfaceContainerLow = neutral.tone(96),
-                surfaceContainer = neutral.tone(94), surfaceContainerHigh = neutral.tone(92),
-                surfaceContainerHighest = neutral.tone(90),
-                outline = neutralVariant.tone(50), outlineVariant = neutralVariant.tone(80),
+                surfaceContainer = neutral.tone(92), surfaceContainerHigh = neutral.tone(99),
+                surfaceContainerHighest = neutral.tone(86),
+                outline = neutralVariant.tone(50), outlineVariant = neutralVariant.tone(84),
                 scrim = neutral.tone(0),
                 inverseSurface = neutral.tone(20), inverseOnSurface = neutral.tone(95),
                 inversePrimary = primary.tone(80),
@@ -199,15 +211,18 @@ internal object ThemeEngine {
         val accent = ColorMath.toOklch(seed)
         val success = Palette(SUCCESS_HUE, 0.14)
         val warning = Palette(WARNING_HUE, 0.14)
-        val neutral = Palette(accent.h, 0.012)
-        val neutralVariant = Palette(accent.h, 0.026)
+        // So large a surface shows the slightest tint.
+        val neutral = Palette(BODY_HUE, 0.004)
+        val neutralVariant = Palette(BODY_HUE, 0.016)
+        val vivid = Palette(accent.h, accent.c.coerceIn(MIN_ACCENT_CHROMA, MAX_ACCENT_CHROMA))
         return if (dark) {
             ExtendedRoles(
                 success = success.tone(80), onSuccess = success.tone(20),
                 successContainer = success.tone(30), onSuccessContainer = success.tone(90),
                 warning = warning.tone(80), onWarning = warning.tone(20),
                 warningContainer = warning.tone(30), onWarningContainer = warning.tone(90),
-                pad = neutral.tone(8), padOutline = neutralVariant.tone(46), padGrid = neutralVariant.tone(28),
+                pad = neutral.tone(12), padOutline = neutralVariant.tone(46), padGrid = neutralVariant.tone(27),
+                signal = vivid.tone(SIGNAL), onSignal = vivid.tone(8),
             )
         } else {
             ExtendedRoles(
@@ -215,7 +230,8 @@ internal object ThemeEngine {
                 successContainer = success.tone(90), onSuccessContainer = success.tone(10),
                 warning = warning.tone(40), onWarning = warning.tone(100),
                 warningContainer = warning.tone(90), onWarningContainer = warning.tone(10),
-                pad = neutral.tone(93), padOutline = neutralVariant.tone(56), padGrid = neutralVariant.tone(80),
+                pad = neutral.tone(97), padOutline = neutralVariant.tone(56), padGrid = neutralVariant.tone(83),
+                signal = vivid.tone(SIGNAL), onSignal = vivid.tone(8),
             )
         }
     }

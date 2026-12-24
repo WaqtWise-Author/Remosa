@@ -6,6 +6,8 @@
 //! * [`InputBackend`]: inject mouse, keyboard, media and system actions.
 //! * [`clipboard`]: read and write the text clipboard.
 //! * [`screen`]: read what the monitors show.
+//! * [`files`]: look through the folders and open files.
+//! * [`power`]: hear that the computer goes to sleep, and choose what may wake it.
 //! * [`netif`]: enumerate local IPv4 networks for discovery.
 //! * [`paths`]: where per-user configuration lives.
 //! * [`autostart`]: starting at login.
@@ -21,12 +23,14 @@ pub mod autostart;
 pub mod backend;
 pub mod clipboard;
 pub mod elevate;
+pub mod files;
 pub mod folders;
 mod keymap;
 pub mod netif;
 mod os;
 pub mod paths;
 pub mod pipe;
+pub mod power;
 pub mod screen;
 pub mod session;
 mod wide;

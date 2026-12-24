@@ -62,6 +62,15 @@ class HostProfileTest {
     )
 
     @Test
+    fun `each ability is its own bit`() {
+        fun caps(bits: Int) = HostInfoCodec.parse(reply(os = 1, caps = bits), 6)!!.capabilities
+        assertEquals(HostCapabilities(clipboard = false), caps(0))
+        assertEquals(HostCapabilities(clipboard = false, screen = true), caps(0x04))
+        assertEquals(HostCapabilities(clipboard = false, files = true), caps(0x08))
+        assertEquals(HostCapabilities(clipboard = false, closeWindow = true), caps(0x10))
+    }
+
+    @Test
     fun `host info replies decode`() {
         val info = HostInfoCodec.parse(reply(os = 1, caps = 0x02), 6)!!
         assertEquals(HostOs.WINDOWS, info.os)
@@ -132,10 +141,11 @@ class HostProfileTest {
     }
 
     @Test
-    fun `there is a shortcut for every action except opening a browser`() {
+    fun `there is a shortcut for every action that Windows has one for`() {
         for (action in InputEvent.SystemAction.values()) {
             val chord = HostProfile.systemChord(action)
-            if (action == InputEvent.SystemAction.BROWSER) assertNull(chord) else assertTrue("$action", chord != null)
+            // Closing the player rather than whatever is in front is something only the PC itself can do.
+            if (action == InputEvent.SystemAction.BROWSER || action == InputEvent.SystemAction.CLOSE_WINDOW) assertNull(chord) else assertTrue("$action", chord != null)
         }
         assertEquals(Chord(HidKeyCodes.D, HidModifierMask.LEFT_META), HostProfile.systemChord(InputEvent.SystemAction.SHOW_DESKTOP))
         assertEquals(

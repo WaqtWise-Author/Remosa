@@ -11,12 +11,15 @@ use bytes::BytesMut;
 use remosa_crypto::{
     compute_fingerprint, CryptoError, HandshakeOutcome, IdentityStore, NoiseResponder, PairingStore,
 };
+use remosa_platform::files::Files;
+use remosa_platform::power::{self, Power};
 use remosa_platform::InputBackend;
 use remosa_protocol::*;
 use std::future::Future;
 use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::net::UdpSocket;
@@ -34,6 +37,15 @@ const MIN_TRANSPORT_PACKET: usize = 1 + 8 + 16;
 
 /// How long the list of network cards is kept before it is read again. Phones ask for it every couple of seconds.
 const WAKE_ADDRESSES_KEPT: Duration = Duration::from_secs(30);
+
+/// How often, and how far apart, phones are told that the computer goes to sleep: a lost packet would leave one
+/// trying to reach it. Windows gives two seconds at most.
+const GOODBYES: u32 = 3;
+const GOODBYE_EVERY: Duration = Duration::from_millis(40);
+const GOODBYE_LIMIT: Duration = Duration::from_secs(1);
+
+/// The maintenance rounds after which a computer that said it goes to sleep, and is still running, has not.
+const STILL_AWAKE_AFTER: u32 = 10;
 
 /// Largest clipboard text sent to a phone. Replies travel in one UDP datagram;
 /// anything much past a path MTU is fragmented and routinely dropped on Wi-Fi,
@@ -118,6 +130,10 @@ struct Shared {
     wake: std::sync::Mutex<Option<(Instant, Vec<MacAddress>)>>,
     /// The screen, if phones may see it.
     screen: OnceLock<Screen>,
+    /// The files, if phones may see them.
+    files: OnceLock<Arc<dyn Files>>,
+    /// The computer is falling asleep, or asleep: nothing is announced or answered, so that no phone calls back.
+    asleep: Arc<AtomicBool>,
 }
 
 impl Shared {
@@ -156,6 +172,29 @@ pub struct ServerHandle {
 }
 
 impl ServerHandle {
+    /// Tells every phone that the computer goes to sleep, and lets go of them. From here until [`woke`](Self::woke)
+    /// this computer is not to be found.
+    pub async fn going_to_sleep(&self) {
+        let shared = &self.shared;
+        shared.asleep.store(true, Ordering::SeqCst);
+        let phones = shared.state.lock().await.sessions.addresses();
+        for round in 0..GOODBYES {
+            if round > 0 && !phones.is_empty() {
+                tokio::time::sleep(GOODBYE_EVERY).await;
+            }
+            for phone in &phones {
+                send_reply(shared, *phone, &ServerMessage::GoingToSleep).await;
+            }
+        }
+        let releases = shared.state.lock().await.sessions.clear();
+        shared.input.send_all(releases);
+    }
+
+    /// The computer is awake again, and phones may find it.
+    pub fn woke(&self) {
+        self.shared.asleep.store(false, Ordering::SeqCst);
+    }
+
     pub async fn open_pairing(&self, duration: Duration) {
         self.shared
             .state
@@ -284,6 +323,8 @@ impl Server {
             config,
             wake: std::sync::Mutex::new(None),
             screen: OnceLock::new(),
+            files: OnceLock::new(),
+            asleep: Arc::default(),
         };
         Ok(Self {
             shared: Arc::new(shared),
@@ -293,6 +334,12 @@ impl Server {
     /// Lets paired phones see the screen.
     pub fn with_screen(self, open: ScreenFactory) -> Self {
         let _ = self.shared.screen.set(Screen::new(open));
+        self
+    }
+
+    /// Lets paired phones look through the folders and open files.
+    pub fn with_files(self, files: Arc<dyn Files>) -> Self {
+        let _ = self.shared.files.set(files);
         self
     }
 
@@ -326,6 +373,7 @@ impl Server {
     /// Serves until `shutdown` completes, then releases anything clients left
     /// held down and stops the worker threads.
     pub async fn run(self, shutdown: impl Future<Output = ()>) {
+        let _power = watch_power(self.handle());
         let shared = self.shared;
 
         let mut tasks = vec![tokio::spawn(maintenance(Arc::clone(&shared)))];
@@ -336,6 +384,7 @@ impl Server {
                 shared.config.hostname.clone(),
                 port,
                 shared.config.announce_interval,
+                Arc::clone(&shared.asleep),
             )));
         }
 
@@ -366,16 +415,44 @@ impl Server {
     }
 }
 
+/// Has phones told when the computer goes to sleep, for as long as what this gives lives.
+fn watch_power(server: ServerHandle) -> Option<power::Watch> {
+    let runtime = tokio::runtime::Handle::current();
+    power::watch(move |power| match power {
+        Power::Sleeping => {
+            info!("the computer goes to sleep");
+            // Windows waits for this function to return before it sleeps.
+            let _ = runtime.block_on(async {
+                tokio::time::timeout(GOODBYE_LIMIT, server.going_to_sleep()).await
+            });
+        }
+        Power::Awake => server.woke(),
+    })
+    .inspect_err(|error| warn!("phones will not be told when this computer sleeps: {error}"))
+    .ok()
+}
+
 /// Periodic housekeeping: forgets idle sessions, releases keys and buttons that
 /// a vanished client left held, and reports when the pairing window closes.
 async fn maintenance(shared: Arc<Shared>) {
     let mut ticker = tokio::time::interval(shared.config.maintenance_interval);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut window_was_open = false;
+    let mut rounds_asleep = 0;
 
     loop {
         ticker.tick().await;
         let now = Instant::now();
+
+        // Windows says when it is awake again, but something may have kept it from sleeping at all.
+        if shared.asleep.load(Ordering::SeqCst) {
+            rounds_asleep += 1;
+            if rounds_asleep >= STILL_AWAKE_AFTER {
+                shared.asleep.store(false, Ordering::SeqCst);
+            }
+        } else {
+            rounds_asleep = 0;
+        }
 
         let (expired, releases, window_open) = {
             let mut state = shared.state.lock().await;
@@ -416,6 +493,9 @@ async fn maintenance(shared: Arc<Shared>) {
 
 async fn handle_packet(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
     let Some(&tag) = packet.first() else { return };
+    if shared.asleep.load(Ordering::SeqCst) {
+        return;
+    }
     match tag {
         WIRE_DISCOVERY_PROBE => {
             if discovery::is_discovery_probe(packet) {
@@ -517,7 +597,7 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
     let nonce = u64::from_le_bytes(packet[1..9].try_into().expect("slice is 8 bytes"));
     let ciphertext = &packet[9..];
 
-    let (message, key) = {
+    let (message, key, files) = {
         let mut state = shared.state.lock().await;
         let Some(session) = state.sessions.get_mut(&src) else {
             debug!("transport packet from {src} without a session");
@@ -536,7 +616,7 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
         match ClientMessage::decode(&plaintext) {
             Ok(message) => {
                 session.held.observe(&message);
-                (message, session.client_pubkey)
+                (message, session.client_pubkey, Arc::clone(&session.files))
             }
             Err(err) => {
                 debug!("undecodable message from {src}: {err}");
@@ -586,6 +666,7 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
                 &ServerMessage::HostInfo(host_info(
                     shared.wake_addresses(),
                     shared.screen.get().is_some(),
+                    shared.files.get().is_some(),
                 )),
             )
             .await;
@@ -618,17 +699,47 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
                 screen.acknowledged(src, stream, highest, received);
             }
         }
+        // A drive can be slow, so neither of these is waited for.
+        ClientMessage::FilesList {
+            request,
+            offset,
+            path,
+        } => {
+            if let Some(source) = shared.files.get().cloned() {
+                let shared = Arc::clone(shared);
+                tokio::spawn(async move {
+                    let page = files.list(source, request, offset, path).await;
+                    send_reply(&shared, src, &page).await;
+                });
+            }
+        }
+        ClientMessage::FileOpen { request, path } => {
+            if let Some(source) = shared.files.get().cloned() {
+                let shared = Arc::clone(shared);
+                tokio::spawn(async move {
+                    let opened = files.open(source, request, path).await;
+                    send_reply(&shared, src, &opened).await;
+                });
+            }
+        }
         other => shared.input.send(other),
     }
 }
 
 /// What this server tells a phone about itself: the OS it runs on, the features
 /// it offers (so the app can hide what is not implemented), its version, and how to wake it.
-pub fn host_info(wake: Vec<MacAddress>, screen: bool) -> HostInfo {
+pub fn host_info(wake: Vec<MacAddress>, screen: bool, files: bool) -> HostInfo {
+    let mut offered = capabilities::CLIPBOARD | capabilities::CLOSE_WINDOW;
+    if screen {
+        offered |= capabilities::SCREEN;
+    }
+    if files {
+        offered |= capabilities::FILES;
+    }
     HostInfo {
         os: HostOs::Windows,
         // Now-playing metadata is not implemented yet, so it is not advertised.
-        capabilities: capabilities::CLIPBOARD | if screen { capabilities::SCREEN } else { 0 },
+        capabilities: offered,
         version: parse_version(env!("CARGO_PKG_VERSION")),
         wake,
     }
@@ -748,9 +859,12 @@ mod tests {
 
     #[test]
     fn host_info_reports_this_build() {
-        let info = host_info(vec![[1, 2, 3, 4, 5, 6]], true);
+        let info = host_info(vec![[1, 2, 3, 4, 5, 6]], true, true);
         assert!(info.supports(capabilities::SCREEN));
-        assert!(!host_info(vec![], false).supports(capabilities::SCREEN));
+        assert!(!host_info(vec![], false, true).supports(capabilities::SCREEN));
+        assert!(info.supports(capabilities::FILES));
+        assert!(!host_info(vec![], true, false).supports(capabilities::FILES));
+        assert!(info.supports(capabilities::CLOSE_WINDOW));
         assert_eq!(info.wake, vec![[1, 2, 3, 4, 5, 6]]);
         assert_eq!(info.os, HostOs::Windows);
         assert!(info.supports(capabilities::CLIPBOARD));

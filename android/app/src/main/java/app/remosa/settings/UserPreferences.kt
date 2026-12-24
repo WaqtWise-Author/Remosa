@@ -35,7 +35,9 @@ data class UserPreferences(
     // ── Keyboard & clipboard ─────────────────────────────────────────
     /** Offer to copy the clipboard between phone and PC (always explicit, never automatic). */
     val clipboardSync: Boolean = true,
-    /** The shortcuts the Keys tab shows. The rest can be added there. */
+    /** Send every key the moment it is pressed, with no suggestions from the phone's keyboard. */
+    val sendKeysAtOnce: Boolean = false,
+    /** The shortcuts the Commands page shows. The rest can be added there. */
     val shortcuts: Set<ShortcutId> = DefaultShortcuts,
 
     // ── Connection ───────────────────────────────────────────────────
@@ -74,7 +76,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 @Serializable
 enum class AccentColor { ORANGE, CYAN, PURPLE, GREEN, RED }
 
-/** The few that everyone uses, so that they fit above an open phone keyboard. */
+/** The few that everyone uses, so that the list starts short. */
 val DefaultShortcuts: Set<ShortcutId> = setOf(
     ShortcutId.COPY, ShortcutId.PASTE, ShortcutId.CUT, ShortcutId.UNDO, ShortcutId.SELECT_ALL, ShortcutId.SWITCH_APP,
 )

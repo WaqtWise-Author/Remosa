@@ -25,6 +25,8 @@ pub fn may_type(message: &ClientMessage) -> bool {
         | ClientMessage::ScreenWatch { .. }
         | ClientMessage::ScreenStop
         | ClientMessage::ScreenAck { .. }
+        | ClientMessage::FilesList { .. }
+        | ClientMessage::FileOpen { .. }
         | ClientMessage::HostInfoQuery => false,
     }
 }
@@ -74,6 +76,16 @@ mod tests {
             // "Browser" would start a program as the system itself.
             ClientMessage::LaunchAction(SystemAction::Browser),
             ClientMessage::LaunchAction(SystemAction::TaskManager),
+            ClientMessage::LaunchAction(SystemAction::CloseWindow),
+            ClientMessage::FilesList {
+                request: 0,
+                offset: 0,
+                path: String::new(),
+            },
+            ClientMessage::FileOpen {
+                request: 0,
+                path: "C:\\a".into(),
+            },
             ClientMessage::LockScreen,
             ClientMessage::ClipboardGet,
             ClientMessage::ClipboardSet("x".into()),

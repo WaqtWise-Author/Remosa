@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import app.remosa.R
 import app.remosa.core.input.InputEvent
 import app.remosa.ui.components.TouchSurface
+import app.remosa.ui.components.raised
 import app.remosa.ui.theme.Haptics
 import app.remosa.ui.theme.Spacing
 
@@ -41,14 +43,14 @@ import app.remosa.ui.theme.Spacing
 @Composable
 fun TouchpadTab(
     state: RemoteUiState,
-    actions: RemoteActions,
+    onEvent: (InputEvent) -> Unit,
     haptics: Haptics,
     modifier: Modifier = Modifier,
 ) {
     val prefs = state.preferences
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         TouchSurface(
-            onEvent = actions::send,
+            onEvent = onEvent,
             config = prefs.toGestureConfig(),
             haptics = haptics,
             scrollStrip = prefs.showScrollStrip,
@@ -57,7 +59,7 @@ fun TouchpadTab(
                 .fillMaxWidth(),
         )
         if (prefs.showTouchpadButtons) {
-            ClickButtons(onEvent = actions::send, haptics = haptics)
+            ClickButtons(onEvent = onEvent, haptics = haptics)
         }
     }
 }
@@ -121,6 +123,11 @@ private fun MouseButton(
     Surface(
         modifier = modifier
             .fillMaxSize()
+            .raised(
+                if (pressed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                corner = 18.dp,
+                pressed = pressed,
+            )
             .pointerInput(button) {
                 detectTapGestures(
                     onPress = {
@@ -146,7 +153,7 @@ private fun MouseButton(
                 }
             },
         shape = RoundedCornerShape(20.dp),
-        color = if (pressed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Transparent,
         contentColor = if (pressed) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
     ) {
         Column(

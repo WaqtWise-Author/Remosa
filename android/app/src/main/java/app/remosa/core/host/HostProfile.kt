@@ -46,6 +46,9 @@ object HostProfile {
         }
     }
 
+    /** Alt+Enter: to full screen and back, in MPC-HC and most players. */
+    val fullScreenChord = Chord(HidKeyCodes.ENTER, HidModifierMask.LEFT_ALT)
+
     /** The key combination that locks the screen. */
     val lockChord = Chord(HidKeyCodes.L, HidModifierMask.LEFT_META)
 
@@ -65,6 +68,8 @@ object HostProfile {
             InputEvent.SystemAction.SCREENSHOT -> Chord(HidKeyCodes.S, meta or shift)
             InputEvent.SystemAction.FILE_MANAGER -> Chord(HidKeyCodes.E, meta)
             InputEvent.SystemAction.BROWSER -> null
+            // Alt+F4 on the desktop asks to shut the PC down, and key presses cannot tell what is in front.
+            InputEvent.SystemAction.CLOSE_WINDOW -> null
         }
     }
 

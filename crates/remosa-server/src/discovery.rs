@@ -6,6 +6,7 @@ use remosa_protocol::*;
 use socket2::{Domain, Protocol, Socket, Type};
 use std::collections::HashSet;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::UdpSocket;
@@ -183,7 +184,14 @@ fn join_multicast(socket: &UdpSocket, networks: &[LocalNetwork], joined: &mut Ha
 ///
 /// Interfaces are re-enumerated each round, so moving between Wi-Fi networks,
 /// plugging in Ethernet or enabling a hotspot is picked up without a restart.
-pub async fn run(socket: Arc<UdpSocket>, hostname: String, port: u16, interval: Duration) {
+/// Nothing is announced while `asleep`: a phone that hears this computer calls it.
+pub async fn run(
+    socket: Arc<UdpSocket>,
+    hostname: String,
+    port: u16,
+    interval: Duration,
+    asleep: Arc<AtomicBool>,
+) {
     let (tagged, raw) = pong_packets(&hostname);
     let mut ticker = tokio::time::interval(interval);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -194,6 +202,9 @@ pub async fn run(socket: Arc<UdpSocket>, hostname: String, port: u16, interval: 
 
     loop {
         ticker.tick().await;
+        if asleep.load(Ordering::SeqCst) {
+            continue;
+        }
 
         let networks = netif::local_ipv4_networks();
         let ips: Vec<Ipv4Addr> = networks.iter().map(|n| n.ip).collect();

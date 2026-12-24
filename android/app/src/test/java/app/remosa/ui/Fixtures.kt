@@ -6,6 +6,9 @@ import app.remosa.connection.BluetoothAvailability
 import app.remosa.connection.BluetoothDeviceInfo
 import app.remosa.connection.Candidate
 import app.remosa.connection.PairingUiState
+import app.remosa.core.files.FileKind
+import app.remosa.core.files.FilesView
+import app.remosa.core.files.PcFile
 import app.remosa.core.host.HostCapabilities
 import app.remosa.core.host.HostInfo
 import app.remosa.core.host.HostOs
@@ -91,6 +94,35 @@ object Fixtures {
     fun remoteWithScreen(connection: ConnectionState = connectedToDesk) = remote(connection).let {
         it.copy(hostInfo = it.hostInfo.copy(capabilities = it.hostInfo.capabilities.copy(screen = true)))
     }
+
+    /** A PC with everything this version can use. */
+    fun remoteWithEverything(connection: ConnectionState = connectedToDesk) = remoteWithScreen(connection).let {
+        it.copy(hostInfo = it.hostInfo.copy(capabilities = it.hostInfo.capabilities.copy(closeWindow = true, files = true)))
+    }
+
+    private const val MB = 1024L * 1024
+
+    /** The drives and folders a PC begins with. */
+    val places = listOf(
+        PcFile(FileKind.DRIVE, "C:", path = "C:\\"),
+        PcFile(FileKind.DRIVE, "D:", path = "D:\\"),
+        PcFile(FileKind.PLACE, "Desktop", path = "C:\\Users\\Sam\\Desktop"),
+        PcFile(FileKind.PLACE, "Downloads", path = "C:\\Users\\Sam\\Downloads"),
+    )
+
+    val films = FilesView(
+        places = places,
+        path = "D:\\Movies\\2026",
+        entries = listOf(
+            PcFile(FileKind.FOLDER, "Documentaries", 12),
+            PcFile(FileKind.FOLDER, "Series", 1),
+            PcFile(FileKind.FILE, "Holiday video.mp4", 1434 * MB),
+            PcFile(FileKind.FILE, "Movie night.mkv", 4301 * MB),
+            PcFile(FileKind.FILE, "Playlist.mp3", 9 * MB),
+            PcFile(FileKind.FILE, "Poster.jpg", 820 * 1024),
+            PcFile(FileKind.FILE, "Notes from the long evening we talked about the next holiday.pdf", 2 * MB),
+        ),
+    )
 
     /** Something like a desktop: a window with text on a blue background, and a taskbar. */
     fun desktop(width: Int = 1920, height: Int = 1080): ScreenPicture = ScreenPicture(width, height, 192).also { picture ->

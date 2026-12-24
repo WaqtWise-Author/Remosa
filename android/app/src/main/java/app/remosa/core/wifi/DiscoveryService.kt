@@ -52,6 +52,11 @@ interface DeviceDiscovery {
 class DiscoveryService(
     context: Context,
     private val lan: LanNetworks,
+    /**
+     * The addresses of PCs that must not be written to directly, because they may be asleep and that could wake them.
+     * When they are awake they answer the multicast and the broadcast.
+     */
+    private val mayBeAsleep: () -> Set<String> = { emptySet() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : DeviceDiscovery {
 
@@ -218,34 +223,19 @@ class DiscoveryService(
         }
     }
 
-    /** Asks every address of each local subnet directly, for networks that drop broadcast but not unicast. */
+    /** Asks the addresses of each local subnet directly, for networks that drop broadcast but not unicast. */
     private suspend fun sweepSubnets(sock: MulticastSocket) {
         val probe = DiscoveryPackets.probe()
         var sent = 0
-        for (iface in lanInterfaces()) {
-            for (ia in iface.interfaceAddresses) {
-                val address = ia.address as? Inet4Address ?: continue
-                val prefix = ia.networkPrefixLength.toInt().coerceAtLeast(24)
-                val own = address.address.toIntBigEndian()
-                val mask = if (prefix >= 32) -1 else (-1 shl (32 - prefix))
-                val network = own and mask
-                val hosts = (1 shl (32 - prefix)) - 2
-                for (i in 1..hosts) {
-                    val target = network or i
-                    if (target == own) continue
-                    send(sock, probe, InetAddress.getByAddress(target.toByteArrayBigEndian()))
-                    if (++sent % SWEEP_BURST == 0) delay(2)
-                }
+        val skip = mayBeAsleep()
+        for (own in lanInterfaces().flatMap { it.interfaceAddresses }) {
+            val address = own.address as? Inet4Address ?: continue
+            for (target in SubnetSweep.addresses(address.hostAddress ?: continue, own.networkPrefixLength.toInt(), skip)) {
+                send(sock, probe, InetAddress.getByName(target))
+                if (++sent % SWEEP_BURST == 0) delay(2)
             }
         }
     }
-
-    private fun ByteArray.toIntBigEndian(): Int =
-        ((this[0].toInt() and 0xFF) shl 24) or ((this[1].toInt() and 0xFF) shl 16) or
-            ((this[2].toInt() and 0xFF) shl 8) or (this[3].toInt() and 0xFF)
-
-    private fun Int.toByteArrayBigEndian() =
-        byteArrayOf((this ushr 24).toByte(), (this ushr 16).toByte(), (this ushr 8).toByte(), this.toByte())
 
     private fun send(sock: MulticastSocket, data: ByteArray, to: InetAddress) {
         try {

@@ -19,7 +19,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -37,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import app.remosa.R
 import app.remosa.platform.Links
 import app.remosa.platform.LocalPlatformActions
+import app.remosa.ui.components.PrimaryButton
 import app.remosa.ui.components.HeroIllustration
 import app.remosa.ui.components.Scene
 import app.remosa.ui.theme.Spacing
@@ -113,7 +113,7 @@ fun OnboardingScreen(onFinish: () -> Unit, modifier: Modifier = Modifier) {
             ) {
                 for (index in pages.indices) Dot(selected = index == pager.currentPage)
             }
-            Button(
+            PrimaryButton(
                 onClick = {
                     if (last) onFinish() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
                 },

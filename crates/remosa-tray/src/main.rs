@@ -6,6 +6,7 @@
 // A program with no console: a console window beside the tray icon would be a mistake.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod admin;
 mod app;
 mod fatal;
 mod icon;
@@ -15,6 +16,7 @@ mod panel;
 mod signin;
 mod status;
 mod tray;
+mod waking;
 
 use clap::Parser;
 use std::process::ExitCode;

@@ -1,7 +1,7 @@
 //! The icon in the system tray and its menu.
 //!
 //! The interface is small, and the Windows side of it sits behind it: a status line, "Pair a phone", the item
-//! about updates, "Start at login" and "Quit". The rest of the program only knows [`run`].
+//! about updates, "Start with Windows" and "Quit". The rest of the program only knows [`run`].
 
 use std::sync::Arc;
 

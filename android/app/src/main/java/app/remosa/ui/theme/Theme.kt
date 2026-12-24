@@ -48,6 +48,9 @@ class ExtendedColors(
     val padOutline: Color,
     /** The faint dot grid drawn on the touch surface. */
     val padGrid: Color,
+    /** Whatever is on, chosen, or the way forward: the accent at its most vivid. For fills, never for text. */
+    val signal: Color,
+    val onSignal: Color,
 )
 
 internal fun ExtendedRoles.toColors() = ExtendedColors(
@@ -56,6 +59,7 @@ internal fun ExtendedRoles.toColors() = ExtendedColors(
     warning = Color(warning), onWarning = Color(onWarning),
     warningContainer = Color(warningContainer), onWarningContainer = Color(onWarningContainer),
     pad = Color(pad), padOutline = Color(padOutline), padGrid = Color(padGrid),
+    signal = Color(signal), onSignal = Color(onSignal),
 )
 
 /**

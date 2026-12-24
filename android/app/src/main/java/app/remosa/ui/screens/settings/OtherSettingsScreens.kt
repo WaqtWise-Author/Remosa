@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +48,8 @@ import app.remosa.platform.LocalPlatformActions
 import app.remosa.settings.AccentColor
 import app.remosa.settings.ThemeMode
 import app.remosa.settings.UserPreferences
+import app.remosa.ui.components.Panel
+import app.remosa.ui.components.PrimaryButton
 import app.remosa.ui.components.ChoiceRow
 import app.remosa.ui.components.IconTile
 import app.remosa.ui.components.MessageCard
@@ -73,28 +74,36 @@ fun ConnectionSettingsScreen(
 ) {
     val platform = LocalPlatformActions.current
     SettingsScaffold(title = stringResource(R.string.settings_connection), onBack = onBack, modifier = modifier) {
-        SwitchRow(
-            title = stringResource(R.string.connection_auto),
-            subtitle = stringResource(R.string.connection_auto_subtitle),
-            checked = preferences.autoConnect,
-            onCheckedChange = { v -> actions.update { it.copy(autoConnect = v) } },
-        )
-        SwitchRow(
-            title = stringResource(R.string.connection_keep_alive),
-            subtitle = stringResource(R.string.connection_keep_alive_subtitle),
-            checked = preferences.keepConnectionAlive,
-            onCheckedChange = { v ->
-                // Android 13 and later wants permission before a notification is shown.
-                if (v) platform.requestNotificationPermission()
-                actions.update { it.copy(keepConnectionAlive = v) }
-            },
-        )
-        SwitchRow(
-            title = stringResource(R.string.keyboard_clipboard),
-            subtitle = stringResource(R.string.keyboard_clipboard_subtitle),
-            checked = preferences.clipboardSync,
-            onCheckedChange = { v -> actions.update { it.copy(clipboardSync = v) } },
-        )
+        Panel(Modifier.padding(vertical = Spacing.sm)) {
+            SwitchRow(
+                title = stringResource(R.string.connection_auto),
+                subtitle = stringResource(R.string.connection_auto_subtitle),
+                checked = preferences.autoConnect,
+                onCheckedChange = { v -> actions.update { it.copy(autoConnect = v) } },
+            )
+            SwitchRow(
+                title = stringResource(R.string.connection_keep_alive),
+                subtitle = stringResource(R.string.connection_keep_alive_subtitle),
+                checked = preferences.keepConnectionAlive,
+                onCheckedChange = { v ->
+                    // Android 13 and later wants permission before a notification is shown.
+                    if (v) platform.requestNotificationPermission()
+                    actions.update { it.copy(keepConnectionAlive = v) }
+                },
+            )
+            SwitchRow(
+                title = stringResource(R.string.keyboard_clipboard),
+                subtitle = stringResource(R.string.keyboard_clipboard_subtitle),
+                checked = preferences.clipboardSync,
+                onCheckedChange = { v -> actions.update { it.copy(clipboardSync = v) } },
+            )
+            SwitchRow(
+                title = stringResource(R.string.keyboard_at_once),
+                subtitle = stringResource(R.string.keyboard_at_once_subtitle),
+                checked = preferences.sendKeysAtOnce,
+                onCheckedChange = { v -> actions.update { it.copy(sendKeysAtOnce = v) } },
+            )
+        }
     }
 }
 
@@ -109,21 +118,23 @@ fun AppearanceSettingsScreen(
 ) {
     val dynamicAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     SettingsScaffold(title = stringResource(R.string.settings_appearance), onBack = onBack, modifier = modifier) {
-        ChoiceRow(
-            title = stringResource(R.string.appearance_theme),
-            options = ThemeMode.values().toList(),
-            selected = preferences.themeMode,
-            onSelect = { v -> actions.update { it.copy(themeMode = v) } },
-            label = { mode ->
-                stringResource(
-                    when (mode) {
-                        ThemeMode.SYSTEM -> R.string.appearance_theme_system
-                        ThemeMode.LIGHT -> R.string.appearance_theme_light
-                        ThemeMode.DARK -> R.string.appearance_theme_dark
-                    },
-                )
-            },
-        )
+        Panel(Modifier.padding(vertical = Spacing.sm)) {
+            ChoiceRow(
+                title = stringResource(R.string.appearance_theme),
+                options = ThemeMode.values().toList(),
+                selected = preferences.themeMode,
+                onSelect = { v -> actions.update { it.copy(themeMode = v) } },
+                label = { mode ->
+                    stringResource(
+                        when (mode) {
+                            ThemeMode.SYSTEM -> R.string.appearance_theme_system
+                            ThemeMode.LIGHT -> R.string.appearance_theme_light
+                            ThemeMode.DARK -> R.string.appearance_theme_dark
+                        },
+                    )
+                },
+            )
+        }
         SettingsGroup(stringResource(R.string.appearance_accent)) {
             AccentPicker(
                 selected = preferences.accentColor,
@@ -131,13 +142,15 @@ fun AppearanceSettingsScreen(
                 onSelect = { v -> actions.update { it.copy(accentColor = v) } },
             )
         }
-        SwitchRow(
-            title = stringResource(R.string.appearance_dynamic),
-            subtitle = stringResource(if (dynamicAvailable) R.string.appearance_dynamic_subtitle else R.string.appearance_dynamic_unavailable),
-            checked = preferences.dynamicColor && dynamicAvailable,
-            enabled = dynamicAvailable,
-            onCheckedChange = { v -> actions.update { it.copy(dynamicColor = v) } },
-        )
+        Panel(Modifier.padding(vertical = Spacing.sm)) {
+            SwitchRow(
+                title = stringResource(R.string.appearance_dynamic),
+                subtitle = stringResource(if (dynamicAvailable) R.string.appearance_dynamic_subtitle else R.string.appearance_dynamic_unavailable),
+                checked = preferences.dynamicColor && dynamicAvailable,
+                enabled = dynamicAvailable,
+                onCheckedChange = { v -> actions.update { it.copy(dynamicColor = v) } },
+            )
+        }
     }
 }
 
@@ -223,7 +236,7 @@ fun PrivacySettingsScreen(
                 stringResource(R.string.privacy_identity_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.screen),
+                modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.md),
             )
             OutlinedButton(
                 onClick = { confirmIdentity = true },
@@ -323,7 +336,7 @@ fun AboutScreen(
             Text(stringResource(R.string.about_tagline), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.about_license), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             UpdateSection(updates, updateActions)
-            Button(onClick = { platform.openUrl(Links.REPOSITORY) }, modifier = Modifier.fillMaxWidth()) {
+            PrimaryButton(onClick = { platform.openUrl(Links.REPOSITORY) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.about_github))
             }
             Text(stringResource(R.string.about_libraries_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = Spacing.md))

@@ -44,6 +44,8 @@ pub const MSG_TYPE_SCREEN_WATCH: u8 = 0x13;
 pub const MSG_TYPE_SCREEN_STOP: u8 = 0x14;
 pub const MSG_TYPE_SCREEN_ACK: u8 = 0x15;
 pub const MSG_TYPE_SCREEN_POINTER: u8 = 0x16;
+pub const MSG_TYPE_FILES_LIST: u8 = 0x17;
+pub const MSG_TYPE_FILE_OPEN: u8 = 0x18;
 
 pub const MSG_TYPE_CLIPBOARD_DATA: u8 = 0x80;
 pub const MSG_TYPE_NOW_PLAYING: u8 = 0x81;
@@ -51,6 +53,9 @@ pub const MSG_TYPE_HOST_INFO: u8 = 0x82;
 pub const MSG_TYPE_SCREEN_INFO: u8 = 0x83;
 pub const MSG_TYPE_SCREEN_TILE: u8 = 0x84;
 pub const MSG_TYPE_SCREEN_CURSOR: u8 = 0x85;
+pub const MSG_TYPE_GOING_TO_SLEEP: u8 = 0x86;
+pub const MSG_TYPE_FILES_PAGE: u8 = 0x87;
+pub const MSG_TYPE_FILE_OPENED: u8 = 0x88;
 
 #[derive(Error, Debug, PartialEq, Eq)]
 pub enum ProtocolError {
@@ -141,6 +146,8 @@ pub enum SystemAction {
     FileManager = 0x03,
     TaskManager = 0x04,
     Screenshot = 0x05,
+    /// Closes the video player if it is open, else the window in front.
+    CloseWindow = 0x06,
 }
 
 impl TryFrom<u8> for SystemAction {
@@ -153,6 +160,7 @@ impl TryFrom<u8> for SystemAction {
             0x03 => Ok(Self::FileManager),
             0x04 => Ok(Self::TaskManager),
             0x05 => Ok(Self::Screenshot),
+            0x06 => Ok(Self::CloseWindow),
             other => Err(ProtocolError::InvalidEnumValue(other)),
         }
     }
@@ -189,6 +197,10 @@ pub mod capabilities {
     pub const CLIPBOARD: u8 = 0x02;
     /// The server can show what is on its screen (`ScreenWatch`).
     pub const SCREEN: u8 = 0x04;
+    /// The folders can be looked through, and files opened, from the phone.
+    pub const FILES: u8 = 0x08;
+    /// It knows [`SystemAction::CloseWindow`](super::SystemAction::CloseWindow).
+    pub const CLOSE_WINDOW: u8 = 0x10;
 }
 
 /// What a pointer does once it is where a [`ClientMessage::ScreenPointer`] puts it. Both are in one message, so
@@ -220,6 +232,107 @@ impl PointerAction {
             other => Err(ProtocolError::InvalidEnumValue(other)),
         }
     }
+}
+
+/// What an entry of a folder is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum FileKind {
+    Folder = 0,
+    File = 1,
+    Drive = 2,
+    /// A folder of the person's that is offered at the start, such as their downloads.
+    Place = 3,
+}
+
+impl TryFrom<u8> for FileKind {
+    type Error = ProtocolError;
+    fn try_from(val: u8) -> Result<Self, Self::Error> {
+        match val {
+            0 => Ok(Self::Folder),
+            1 => Ok(Self::File),
+            2 => Ok(Self::Drive),
+            3 => Ok(Self::Place),
+            other => Err(ProtocolError::InvalidEnumValue(other)),
+        }
+    }
+}
+
+/// Something in a folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileEntry {
+    pub kind: FileKind,
+    pub name: String,
+    /// Bytes in a file, things in a folder; `None` if that is not known.
+    pub size: Option<u64>,
+    /// Where it is, if that does not follow from the folder and the name.
+    pub path: Option<String>,
+}
+
+impl FileEntry {
+    /// Bytes this takes in a [`ServerMessage::FilesPage`].
+    pub fn encoded_len(&self) -> usize {
+        1 + 8 + 2 + self.name.len() + 2 + self.path.as_ref().map_or(0, String::len)
+    }
+}
+
+/// How a request about files went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum FileStatus {
+    Done = 0,
+    /// It is not there (any more).
+    NotFound = 1,
+    /// Windows does not let the person see it.
+    NoAccess = 2,
+    /// A drive with nothing in it, or one that is locked.
+    NotReady = 3,
+    /// No program on the computer opens such files.
+    NothingOpensIt = 4,
+    /// The computer is locked, or nobody has signed in.
+    Locked = 5,
+    /// Not a path that may be asked for, or something else went wrong.
+    Failed = 6,
+}
+
+impl From<u8> for FileStatus {
+    /// Never fails: what this version does not know did not work.
+    fn from(val: u8) -> Self {
+        match val {
+            0 => Self::Done,
+            1 => Self::NotFound,
+            2 => Self::NoAccess,
+            3 => Self::NotReady,
+            4 => Self::NothingOpensIt,
+            5 => Self::Locked,
+            _ => Self::Failed,
+        }
+    }
+}
+
+/// Most bytes of a path that is asked for.
+pub const MAX_PATH_BYTES: usize = 1200;
+
+/// Most bytes of the entries in one [`ServerMessage::FilesPage`], so that it fits in one datagram.
+pub const MAX_PAGE_BYTES: usize = 1150;
+
+fn put_text(buf: &mut BytesMut, text: &str) -> Result<(), ProtocolError> {
+    let length = u16::try_from(text.len()).map_err(|_| ProtocolError::PayloadTooLarge {
+        size: text.len(),
+        max: u16::MAX as usize,
+    })?;
+    buf.put_u16_le(length);
+    buf.put_slice(text.as_bytes());
+    Ok(())
+}
+
+fn get_text(buf: &mut &[u8]) -> Result<String, ProtocolError> {
+    need(buf, 2)?;
+    let length = usize::from(buf.get_u16_le());
+    need(buf, length)?;
+    let text = String::from_utf8(buf[..length].to_vec())?;
+    buf.advance(length);
+    Ok(text)
 }
 
 /// Most bytes of [`ClientMessage::ScreenAck::received`]: the latest 256 packets.
@@ -398,6 +511,20 @@ pub enum ClientMessage {
         y: u16,
         action: PointerAction,
     },
+    /// What is in a folder, from the entry with the number `offset` on. No path asks for the drives and the
+    /// person's own folders.
+    FilesList {
+        /// Comes back with the answer. The same number and path again mean the same listing, further on.
+        request: u8,
+        offset: u16,
+        path: String,
+    },
+    /// Opens a file with the program Windows opens it with. Said again with the same number until it is answered,
+    /// and done once.
+    FileOpen {
+        request: u8,
+        path: String,
+    },
 }
 
 impl ClientMessage {
@@ -507,6 +634,21 @@ impl ClientMessage {
                 buf.put_u16_le(*x);
                 buf.put_u16_le(*y);
                 buf.put_slice(&action.encode());
+            }
+            Self::FilesList {
+                request,
+                offset,
+                path,
+            } => {
+                buf.put_u8(MSG_TYPE_FILES_LIST);
+                buf.put_u8(*request);
+                buf.put_u16_le(*offset);
+                put_text(buf, path)?;
+            }
+            Self::FileOpen { request, path } => {
+                buf.put_u8(MSG_TYPE_FILE_OPEN);
+                buf.put_u8(*request);
+                put_text(buf, path)?;
             }
         }
         Ok(())
@@ -666,6 +808,21 @@ impl ClientMessage {
                     action: PointerAction::decode(buf.get_u8(), buf.get_u8())?,
                 })
             }
+            MSG_TYPE_FILES_LIST => {
+                need(buf, 3)?;
+                Ok(Self::FilesList {
+                    request: buf.get_u8(),
+                    offset: buf.get_u16_le(),
+                    path: get_text(&mut buf)?,
+                })
+            }
+            MSG_TYPE_FILE_OPEN => {
+                need(buf, 1)?;
+                Ok(Self::FileOpen {
+                    request: buf.get_u8(),
+                    path: get_text(&mut buf)?,
+                })
+            }
             other => Err(ProtocolError::UnknownMessageType(other)),
         }
     }
@@ -679,6 +836,21 @@ pub enum ServerMessage {
     ScreenInfo(ScreenInfo),
     ScreenTile(ScreenTile),
     ScreenCursor(ScreenCursor),
+    /// The computer is about to sleep. Anything sent to it from now on might wake it.
+    GoingToSleep,
+    /// Part of what is in a folder.
+    FilesPage {
+        request: u8,
+        status: FileStatus,
+        /// The number of the first entry here, and how many there are in all.
+        offset: u16,
+        total: u16,
+        entries: Vec<FileEntry>,
+    },
+    FileOpened {
+        request: u8,
+        status: FileStatus,
+    },
 }
 
 impl ServerMessage {
@@ -784,6 +956,36 @@ impl ServerMessage {
                 buf.put_u8(cursor.visible.into());
                 buf.put_u16_le(cursor.x);
                 buf.put_u16_le(cursor.y);
+                Ok(())
+            }
+            Self::GoingToSleep => {
+                buf.put_u8(MSG_TYPE_GOING_TO_SLEEP);
+                Ok(())
+            }
+            Self::FilesPage {
+                request,
+                status,
+                offset,
+                total,
+                entries,
+            } => {
+                buf.put_u8(MSG_TYPE_FILES_PAGE);
+                buf.put_u8(*request);
+                buf.put_u8(*status as u8);
+                buf.put_u16_le(*offset);
+                buf.put_u16_le(*total);
+                for entry in entries {
+                    buf.put_u8(entry.kind as u8);
+                    buf.put_u64_le(entry.size.unwrap_or(u64::MAX));
+                    put_text(buf, &entry.name)?;
+                    put_text(buf, entry.path.as_deref().unwrap_or_default())?;
+                }
+                Ok(())
+            }
+            Self::FileOpened { request, status } => {
+                buf.put_u8(MSG_TYPE_FILE_OPENED);
+                buf.put_u8(*request);
+                buf.put_u8(*status as u8);
                 Ok(())
             }
         }
@@ -923,6 +1125,39 @@ impl ServerMessage {
                     y: buf.get_u16_le(),
                 }))
             }
+            MSG_TYPE_GOING_TO_SLEEP => Ok(Self::GoingToSleep),
+            MSG_TYPE_FILES_PAGE => {
+                need(buf, 6)?;
+                let request = buf.get_u8();
+                let status = buf.get_u8().into();
+                let (offset, total) = (buf.get_u16_le(), buf.get_u16_le());
+                let mut entries = Vec::new();
+                while !buf.is_empty() {
+                    need(buf, 9)?;
+                    let kind = buf.get_u8().try_into()?;
+                    let size = Some(buf.get_u64_le()).filter(|size| *size != u64::MAX);
+                    entries.push(FileEntry {
+                        kind,
+                        size,
+                        name: get_text(&mut buf)?,
+                        path: Some(get_text(&mut buf)?).filter(|path| !path.is_empty()),
+                    });
+                }
+                Ok(Self::FilesPage {
+                    request,
+                    status,
+                    offset,
+                    total,
+                    entries,
+                })
+            }
+            MSG_TYPE_FILE_OPENED => {
+                need(buf, 2)?;
+                Ok(Self::FileOpened {
+                    request: buf.get_u8(),
+                    status: buf.get_u8().into(),
+                })
+            }
             other => Err(ProtocolError::UnknownMessageType(other)),
         }
     }
@@ -931,6 +1166,108 @@ impl ServerMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_messages_survive_the_trip_and_have_the_layout_the_app_reads() {
+        let sent = [
+            (
+                ClientMessage::FilesList {
+                    request: 7,
+                    offset: 0x0102,
+                    path: "C:\\é".into(),
+                },
+                vec![0x17, 7, 2, 1, 5, 0, b'C', b':', b'\\', 0xC3, 0xA9],
+            ),
+            (
+                ClientMessage::FileOpen {
+                    request: 8,
+                    path: "D:\\a".into(),
+                },
+                vec![0x18, 8, 4, 0, b'D', b':', b'\\', b'a'],
+            ),
+            (
+                ClientMessage::LaunchAction(SystemAction::CloseWindow),
+                vec![0x10, 6],
+            ),
+        ];
+        for (message, bytes) in sent {
+            let mut buf = BytesMut::new();
+            message.encode(&mut buf).unwrap();
+            assert_eq!(buf.to_vec(), bytes, "{message:?}");
+            assert_eq!(ClientMessage::decode(&bytes).unwrap(), message);
+        }
+
+        let movie = FileEntry {
+            kind: FileKind::File,
+            name: "a.mkv".into(),
+            size: Some(258),
+            path: None,
+        };
+        let desktop = FileEntry {
+            kind: FileKind::Place,
+            name: "D".into(),
+            size: None,
+            path: Some("C:\\D".into()),
+        };
+        let sent = [
+            (ServerMessage::GoingToSleep, vec![0x86]),
+            (
+                ServerMessage::FileOpened {
+                    request: 8,
+                    status: FileStatus::NothingOpensIt,
+                },
+                vec![0x88, 8, 4],
+            ),
+            (
+                ServerMessage::FilesPage {
+                    request: 7,
+                    status: FileStatus::Done,
+                    offset: 1,
+                    total: 3,
+                    entries: vec![movie, desktop],
+                },
+                [
+                    &[0x87, 7, 0, 1, 0, 3, 0][..],
+                    &[1, 2, 1, 0, 0, 0, 0, 0, 0, 5, 0],
+                    b"a.mkv",
+                    &[0, 0],
+                    &[3, 255, 255, 255, 255, 255, 255, 255, 255, 1, 0, b'D'],
+                    &[4, 0, b'C', b':', b'\\', b'D'],
+                ]
+                .concat(),
+            ),
+        ];
+        for (message, bytes) in sent {
+            let mut buf = BytesMut::new();
+            message.encode(&mut buf).unwrap();
+            assert_eq!(buf.to_vec(), bytes, "{message:?}");
+            assert_eq!(ServerMessage::decode(&bytes).unwrap(), message);
+        }
+    }
+
+    #[test]
+    fn an_entry_knows_how_long_it_is_and_a_page_that_was_cut_short_is_refused() {
+        let entry = FileEntry {
+            kind: FileKind::Folder,
+            name: "Фото".into(),
+            size: Some(2),
+            path: Some("C:\\x".into()),
+        };
+        let page = ServerMessage::FilesPage {
+            request: 0,
+            status: FileStatus::Done,
+            offset: 0,
+            total: 1,
+            entries: vec![entry.clone()],
+        };
+        let mut buf = BytesMut::new();
+        page.encode(&mut buf).unwrap();
+        assert_eq!(buf.len(), 7 + entry.encoded_len());
+        for length in 8..buf.len() {
+            assert!(ServerMessage::decode(&buf[..length]).is_err(), "{length}");
+        }
+        assert_eq!(FileStatus::from(200), FileStatus::Failed);
+    }
 
     #[test]
     fn screen_messages_survive_the_trip_and_have_the_layout_the_app_reads() {

@@ -30,6 +30,9 @@
     <string name="devices_status_asleep">Off or asleep</string>
     <string name="devices_status_waking">Waking up…</string>
     <string name="devices_wake">Wake</string>
+    <string name="remote_wake">Wake %1$s</string>
+    <string name="remote_waking">Waking %1$s…</string>
+    <string name="remote_waking_body">This takes a few seconds, or a minute if it was shut down.</string>
     <string name="devices_wake_stop">Stop</string>
     <string name="devices_wake_failed_title">%1$s did not wake up</string>
     <string name="devices_wake_failed_body">Its network card has to be allowed to wake it. Check these once on the PC:</string>
@@ -100,6 +103,8 @@
     <string name="failure_key_changed_body">It answers with a different identity than the one that was paired.</string>
     <string name="failure_handshake_title">Couldn’t secure the connection</string>
     <string name="failure_handshake_body">%1$s answered, but a secure connection couldn’t be set up. Try again. If it keeps happening, forget the PC and pair it again.</string>
+    <string name="failure_asleep_title">%1$s is asleep or off</string>
+    <string name="failure_asleep_body">Nothing is sent to it until you press Wake. When it is back, the phone connects by itself.</string>
     <string name="failure_lost_title">Lost connection to %1$s</string>
     <string name="failure_lost_body">It stopped answering. Check that the PC is awake and on the same network.</string>
     <string name="failure_bt_unsupported_title">Bluetooth keyboard isn’t available</string>
@@ -154,10 +159,38 @@
 
     <!-- Remote -->
     <string name="remote_mode_pad">Pad</string>
-    <string name="remote_mode_keys">Keys</string>
+    <string name="remote_mode_keys">Keyboard</string>
+    <string name="remote_mode_commands">Commands</string>
     <string name="remote_mode_media">Media</string>
     <string name="remote_screen">Screen</string>
+    <string name="remote_mode_files">Files</string>
+    <string name="files_search">Search this folder</string>
+    <string name="files_search_close">Close the search</string>
+    <string name="files_try_again">Try again</string>
+    <string name="files_empty">This folder is empty.</string>
+    <string name="files_empty_folder">Empty</string>
+    <string name="files_none_called">Nothing here is called “%1$s”.</string>
+    <plurals name="files_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="files_no_answer">The PC did not answer. If the drive was asleep, it may be ready now.</string>
+    <string name="files_folder_gone">This folder is not there any more.</string>
+    <string name="files_folder_no_access">Windows does not let you see this folder.</string>
+    <string name="files_not_ready">This drive is empty or locked.</string>
+    <string name="files_locked">The PC is locked. Unlock it to see its files.</string>
+    <string name="files_folder_failed">The PC could not read this folder.</string>
+    <string name="files_opened">Opened on the PC: %1$s</string>
+    <string name="files_open_no_answer">The PC did not say whether it opened %1$s</string>
+    <string name="files_open_gone">%1$s is not there any more</string>
+    <string name="files_open_no_access">Windows does not allow opening %1$s</string>
+    <string name="files_open_nothing">No program on the PC opens %1$s</string>
+    <string name="files_open_locked">The PC is locked. Unlock it to open %1$s</string>
+    <string name="files_open_failed">The PC could not open %1$s</string>
     <string name="screen_description">The screen of %1$s</string>
+    <string name="screen_monitor_of">Screen %1$d of %2$d</string>
+    <string name="screen_type">Type</string>
+    <string name="screen_full_view">Full view</string>
     <string name="screen_waiting">Waiting for the PC’s screen…</string>
     <string name="screen_locked">The PC is locked, or is asking for an administrator. Windows does not show that to any program.</string>
     <string name="screen_type_pin">Type the PIN</string>
@@ -213,25 +246,21 @@
     <string name="keys_hide_text">Hide what I type</string>
     <string name="keys_show_text">Show what I type</string>
     <string name="keys_field_description">Text sent to the PC as you type</string>
+    <string name="commands_clipboard">Clipboard</string>
     <string name="keys_section_shortcuts">Shortcuts</string>
     <string name="keys_choose_shortcuts">Choose</string>
     <string name="keys_choose_title">Shortcuts to show</string>
     <string name="keys_function_keys">Function keys</string>
     <string name="keys_function_keys_shown">Function keys shown</string>
     <string name="keys_function_keys_hidden">Function keys hidden</string>
-    <string name="keys_more">More options</string>
-    <string name="keys_menu_pc_layout">PC keyboard</string>
-    <string name="keys_menu_phone_layout">Phone keyboard</string>
-    <string name="keys_menu_live">Send each key at once</string>
     <string name="keys_menu_help">How the keys work</string>
     <string name="keys_release_modifiers">Release the modifier keys</string>
     <string name="keys_help_title">Using the keys</string>
-    <string name="keys_help_type">Type with your phone’s keyboard. What you type is sent to the PC, and autocorrect, swipe typing and voice all work.</string>
-    <string name="keys_help_chord">For a shortcut, tap Ctrl, Alt, Shift or the Windows key above the keyboard, then a letter on your keyboard. Ctrl, then C, is Ctrl+C.</string>
+    <string name="keys_help_type">Tap the line to type with your phone’s keyboard. What you type is sent to the PC, and autocorrect, swipe typing and voice all work.</string>
+    <string name="keys_help_chord">For a shortcut, tap Ctrl, Alt, Shift or the Windows key, then a letter. Ctrl, then C, is Ctrl+C.</string>
     <string name="keys_help_lock">Tap a modifier twice to keep it on for several keys. Tap it again to let go.</string>
     <string name="keys_help_hold">Or hold a modifier with one finger while another taps a key. Held on its own for a moment, it is pressed by itself: Win opens the Start menu.</string>
-    <string name="keys_help_fn">Fn shows F1 to F12, Page Up, Page Down, Insert and Print Screen.</string>
-    <string name="keys_help_pc">The PC keyboard in the menu has every key of a real keyboard, for keybinds that need them.</string>
+    <string name="keys_help_fn">While your phone’s keyboard is open, the keys it lacks are right above it. Fn there shows F1 to F12, Page Up, Page Down, Insert and Print Screen.</string>
     <string name="keys_modifier_armed">%1$s, on for the next key</string>
     <string name="keys_modifier_locked">%1$s, locked on</string>
     <string name="keys_modifier_off">%1$s, off</string>
@@ -243,7 +272,6 @@
     <string name="keys_bt_limits">Bluetooth can only type English letters, digits and punctuation.</string>
     <string name="key_esc">Esc</string>
     <string name="key_tab">Tab</string>
-    <string name="key_enter">Enter</string>
     <string name="key_delete">Del</string>
     <string name="key_insert">Ins</string>
     <string name="key_print_screen">PrtSc</string>
@@ -270,22 +298,19 @@
     <string name="shortcut_switch_app">Switch app</string>
 
     <!-- Media -->
-    <string name="media_nothing_playing">Nothing playing</string>
     <string name="media_previous">Previous track</string>
     <string name="media_play_pause">Play or pause</string>
     <string name="media_next">Next track</string>
     <string name="media_volume">Volume</string>
     <string name="media_volume_down">Volume down</string>
     <string name="media_volume_up">Volume up</string>
+    <string name="media_rewind">Rewind</string>
+    <string name="media_forward">Forward</string>
+    <string name="media_full_screen">Full screen</string>
+    <string name="media_close_window">Close window</string>
     <string name="media_quieter">Quieter</string>
     <string name="media_louder">Louder</string>
     <string name="media_mute">Mute</string>
-    <string name="media_slides">Slides</string>
-    <string name="media_slide_next">Next slide</string>
-    <string name="media_slide_previous">Previous slide</string>
-    <string name="media_slide_start">Start</string>
-    <string name="media_slide_blank">Black screen</string>
-    <string name="media_slide_end">End</string>
     <string name="media_system">On the PC</string>
     <string name="action_show_desktop">Show desktop</string>
     <string name="action_task_view">Task view</string>
@@ -378,6 +403,8 @@
 
     <string name="keyboard_clipboard">Clipboard sharing</string>
     <string name="keyboard_clipboard_subtitle">Show buttons to send the phone’s clipboard to the PC and bring the PC’s back. Nothing is ever shared automatically.</string>
+    <string name="keyboard_at_once">Send each key at once</string>
+    <string name="keyboard_at_once_subtitle">Every key reaches the PC the moment you press it, without suggestions from your phone’s keyboard.</string>
 
     <string name="connection_auto">Connect automatically</string>
     <string name="connection_auto_subtitle">When the app opens, connect to the PC you used last if it is on the network</string>

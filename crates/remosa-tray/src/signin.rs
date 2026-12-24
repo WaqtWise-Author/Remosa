@@ -1,9 +1,10 @@
 //! The tray program and the service that types on Windows' sign-in screen (see the crate `remosa-signin`): being that
 //! service when Windows starts this program as one, installing it, and working with it.
 
+use crate::admin::{Asked, Asking};
 use crate::app::Cli;
 use crate::{fatal, logging};
-use remosa_platform::elevate::{self, Outcome};
+use remosa_platform::power;
 use remosa_platform::{create_input_backend, create_sign_in_backend, RecordingBackend};
 use remosa_server::launch::{self, Input};
 use remosa_server::{Server, ServerHandle};
@@ -14,7 +15,7 @@ use remosa_signin::store::Share;
 use remosa_signin::{helper, PIPE};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 use tracing::{error, warn};
 
@@ -28,7 +29,7 @@ const SHARE_EVERY: Duration = Duration::from_secs(2);
 const PORT_AGAIN: Duration = Duration::from_millis(300);
 const PORT_TRIES: u32 = 15;
 
-/// Does what the command line asks for if it has to do with the service, and gives the exit code. `None` if it asks
+/// Does what the command line asks for if it has to do with the service or needs an administrator, and gives the exit code. `None` if it asks
 /// for the ordinary program.
 pub fn run(cli: &Cli) -> Option<ExitCode> {
     if cli.sign_in_service || cli.sign_in_helper.is_some() {
@@ -65,6 +66,14 @@ pub fn run(cli: &Cli) -> Option<ExitCode> {
             } else {
                 fatal::show(&message);
             }
+        }
+        return Some(exit_code(outcome.is_ok()));
+    } else if cli.only_wake_button {
+        let outcome = power::only_wake_up_packets();
+        if let Err(problem) = &outcome {
+            fatal::show(&format!(
+                "What may wake this PC could not be changed: {problem}"
+            ));
         }
         return Some(exit_code(outcome.is_ok()));
     } else {
@@ -143,18 +152,11 @@ fn describe(state: &State, asked: &Asked) -> SignInView {
     }
 }
 
-/// What the person last asked for on the page.
-#[derive(Debug, Default)]
-struct Asked {
-    busy: bool,
-    message: Option<String>,
-}
-
 /// The tray program's hold on the service.
 #[derive(Clone)]
 pub struct SignIn {
     link: Link,
-    asked: Arc<Mutex<Asked>>,
+    asked: Asking,
 }
 
 impl SignIn {
@@ -165,7 +167,7 @@ impl SignIn {
         link.settled(SETTLE).await;
         Self {
             link,
-            asked: Arc::default(),
+            asked: Asking::default(),
         }
     }
 
@@ -209,41 +211,14 @@ impl SignIn {
     }
 
     pub fn view(&self) -> SignInView {
-        describe(&self.link.state(), &self.asked.lock().unwrap())
+        describe(&self.link.state(), &self.asked.now())
     }
 
     /// Turns it on or off. Windows asks the person first, so this does not wait; see [`view`](Self::view).
     pub fn set(&self, on: bool) {
-        {
-            let mut asked = self.asked.lock().unwrap();
-            if asked.busy {
-                return;
-            }
-            *asked = Asked {
-                busy: true,
-                message: None,
-            };
-        }
-        let this = self.clone();
-        std::thread::spawn(move || {
-            let flag = if on { INSTALL_FLAG } else { REMOVE_FLAG };
-            let message = match elevate::run_self(flag) {
-                Ok(Outcome::Ended(0)) => None,
-                // It has said why itself.
-                Ok(Outcome::Ended(_)) => Some("The last try did not work.".to_owned()),
-                Ok(Outcome::Declined) => {
-                    Some("An administrator has to allow it, and Windows was told no.".to_owned())
-                }
-                Err(error) => Some(format!("Windows could not start it: {error}.")),
-            };
-            this.link.look_again();
-            // Until the page would show what is true now.
-            std::thread::sleep(Duration::from_millis(700));
-            *this.asked.lock().unwrap() = Asked {
-                busy: false,
-                message,
-            };
-        });
+        let flag = if on { INSTALL_FLAG } else { REMOVE_FLAG };
+        let link = self.link.clone();
+        self.asked.ask(flag, move || link.look_again());
     }
 }
 
@@ -305,6 +280,7 @@ mod tests {
             cli(&[service::HELPER_FLAG, pipe]).sign_in_helper.as_deref(),
             Some(pipe)
         );
+        assert!(cli(&[crate::waking::ONLY_WAKE_BUTTON_FLAG]).only_wake_button);
         assert!(run(&cli(&["--background"])).is_none());
     }
 }

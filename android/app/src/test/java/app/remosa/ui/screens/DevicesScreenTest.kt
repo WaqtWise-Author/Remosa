@@ -173,6 +173,16 @@ class DevicesScreenTest {
     }
 
     @Test
+    fun `the PC that was in use and went to sleep is woken from its message too`() {
+        val asleep = ConnectionState.Failed(Fixtures.tower.name, ConnectionState.Transport.WIFI, FailureReason.ASLEEP)
+        show(Fixtures.devicesList.copy(connection = asleep, activeId = Fixtures.tower.id))
+        compose.onNodeWithText(string(R.string.failure_asleep_title, Fixtures.tower.name)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.action_retry)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.remote_wake, Fixtures.tower.name)).performClick()
+        assertEquals(listOf(Fixtures.tower), actions.woken)
+    }
+
+    @Test
     fun `a PC that never said how to wake it offers no such button`() {
         show(DevicesUiState(devices = listOf(Fixtures.tower.copy(wakeAddresses = emptyList()))))
         compose.onNodeWithText(string(R.string.devices_wake)).assertDoesNotExist()

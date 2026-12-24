@@ -125,6 +125,13 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `every key can be sent at once`() {
+        compose.show { ConnectionSettingsScreen(actions.preferences, actions, onBack = {}) }
+        compose.onNodeWithText(string(R.string.keyboard_at_once)).performClick()
+        assertTrue(actions.preferences.sendKeysAtOnce)
+    }
+
+    @Test
     fun `staying connected in the background asks for notification permission`() {
         val platform = RecordingPlatform()
         compose.show(platform) { ConnectionSettingsScreen(actions.preferences, actions, onBack = {}) }

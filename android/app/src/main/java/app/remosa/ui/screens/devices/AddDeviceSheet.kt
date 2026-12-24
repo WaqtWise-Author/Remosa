@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +47,7 @@ import app.remosa.connection.BluetoothAvailability
 import app.remosa.connection.BluetoothDeviceInfo
 import app.remosa.core.wifi.AddressInput
 import app.remosa.platform.LocalPlatformActions
+import app.remosa.ui.components.PrimaryButton
 import app.remosa.ui.components.IconTile
 import app.remosa.ui.components.StepRow
 import app.remosa.ui.theme.Spacing
@@ -110,7 +110,7 @@ fun AddDeviceContent(
             Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Button(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
+            PrimaryButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.padding(end = Spacing.sm))
                 Text(stringResource(R.string.add_scan))
             }
@@ -184,7 +184,7 @@ private fun AddressTab(onConnect: (String, Int) -> Unit) {
         keyboardActions = KeyboardActions(onDone = { submit() }),
         modifier = Modifier.fillMaxWidth(),
     )
-    Button(
+    PrimaryButton(
         onClick = ::submit,
         enabled = parsed is AddressInput.Result.Valid,
         modifier = Modifier.fillMaxWidth(),
@@ -207,13 +207,13 @@ private fun BluetoothTab(
 
         BluetoothAvailability.NEEDS_PERMISSION -> {
             Text(stringResource(R.string.add_bt_permission_body), style = MaterialTheme.typography.bodyLarge)
-            Button(onClick = platform::requestBluetoothPermission, modifier = Modifier.fillMaxWidth()) {
+            PrimaryButton(onClick = platform::requestBluetoothPermission, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.add_bt_grant))
             }
         }
 
         BluetoothAvailability.OFF ->
-            Button(onClick = platform::enableBluetooth, modifier = Modifier.fillMaxWidth()) {
+            PrimaryButton(onClick = platform::enableBluetooth, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.add_bt_enable))
             }
 

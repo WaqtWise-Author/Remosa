@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +57,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.remosa.R
 import app.remosa.core.wifi.PairingInvite
 import app.remosa.platform.LocalPlatformActions
+import app.remosa.ui.components.PrimaryButton
 import app.remosa.ui.theme.Spacing
 import app.remosa.ui.theme.rememberHaptics
 import kotlinx.coroutines.delay
@@ -242,7 +242,7 @@ private fun Explanation(title: String, body: String, button: String?, onButton: 
             textAlign = TextAlign.Center,
         )
         if (button != null) {
-            Button(onClick = onButton) { Text(button) }
+            PrimaryButton(onClick = onButton) { Text(button) }
         }
     }
 }

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
@@ -83,6 +84,11 @@ class WifiInputDispatcher(
     private val onServerMessage: (ServerMessage) -> Unit = {},
     /** The phone's own networks, to say whether a PC that does not answer is on the same one. */
     private val localNetworks: LocalNetworks = SystemLocalNetworks,
+    /**
+     * Waits until a PC that went quiet is heard on the network after the given time (on [nowMs]'s clock), and says
+     * where. Until then it may be asleep, and anything sent to it might wake it.
+     */
+    private val whenHeard: suspend (ConnectionTarget.Wifi, sinceMs: Long) -> ConnectionTarget.Wifi = { pc, _ -> pc },
 ) : InputDispatcher {
 
     /** How long to wait at each step. Tests use much shorter ones. */
@@ -90,6 +96,8 @@ class WifiInputDispatcher(
         val firstAttemptMs: Int = 1_200,
         val secondAttemptMs: Int = 1_500,
         val reconnectAttemptMs: Int = 2_000,
+        /** A PC that is not heard within this long after it went quiet is taken to be asleep or off. */
+        val hearWithinMs: Long = 20_000,
         val tickMs: Long = 500,
         val diagnosisAttempts: Int = 2,
         val diagnosisTimeoutMs: Int = 400,
@@ -247,6 +255,9 @@ class WifiInputDispatcher(
     }
 
     private fun flushPlain(link: Link) {
+        // A PC that has been silent for so long may be asleep, and this could wake it. (The phone itself may have
+        // slept meanwhile, so the silence can be hours old before anything here has noticed it.)
+        if (link.monitor.health(nowMs()) == LivenessMonitor.Health.LOST) return
         val ptLen = plain.position()
         if (ptLen == 0) return
         val nonce = link.session.encrypt(plain.array(), 0, ptLen, cipher, 0)
@@ -418,7 +429,18 @@ class WifiInputDispatcher(
 
     private fun stillWanted(mine: Int) = generation.get() == mine
 
+    /** When the connection last failed, on [nowMs]'s clock. */
+    @Volatile var failedAtMs = 0L
+        private set
+
+    /** Ends what is going on, and says that [w] is asleep. Nothing is sent to it. */
+    fun reportAsleep(w: ConnectionTarget.Wifi) {
+        begin(w)
+        fail(w, FailureReason.ASLEEP)
+    }
+
     private fun fail(w: ConnectionTarget.Wifi, reason: FailureReason) {
+        failedAtMs = nowMs()
         val hint = if (reason == FailureReason.UNREACHABLE) NetworkHint.between(localNetworks.ipv4(), w.host) else NetworkHint.Unknown
         _connectionState.value = ConnectionState.Failed(w.name, ConnectionState.Transport.WIFI, reason, hint)
     }
@@ -481,6 +503,7 @@ class WifiInputDispatcher(
                 _hostInfo.value = message.info
                 publish(link)
             }
+            message is ServerMessage.GoingToSleep -> onGoingToSleep(link)
             message != null -> {
                 link.monitor.onPacket(now)
                 onServerMessage(message)
@@ -533,9 +556,23 @@ class WifiInputDispatcher(
         Log.w(TAG, "Lost the PC; reconnecting")
     }
 
+    /** The PC said so itself: the link ends here, before anything more is sent. */
+    private fun onGoingToSleep(asleep: Link) {
+        val w = asleep.target
+        synchronized(lock) {
+            if (link !== asleep) return
+            generation.incrementAndGet()
+            teardownLocked()
+        }
+        fail(w, FailureReason.ASLEEP)
+        Log.i(TAG, "The PC is going to sleep")
+    }
+
     private suspend fun reconnectLoop(w: ConnectionTarget.Wifi, mine: Int) {
         val lostAt = nowMs()
         var attempt = 1
+        // Heard a moment before the link was declared lost is as good: a PC that slept was silent for longer.
+        var heardSince = lostAt - HEARD_LATELY_MS
         while (stillWanted(mine)) {
             if (reconnectPolicy.shouldGiveUp(nowMs() - lostAt)) {
                 fail(w, FailureReason.CONNECTION_LOST)
@@ -545,7 +582,16 @@ class WifiInputDispatcher(
             delay(reconnectPolicy.delayBeforeAttempt(attempt))
             if (!stillWanted(mine)) return
 
-            when (val outcome = withContext(Dispatchers.IO) { attemptOnce(w, timing.reconnectAttemptMs) }) {
+            val pc = withTimeoutOrNull(timing.hearWithinMs) { whenHeard(w, heardSince) }
+            if (!stillWanted(mine)) return
+            if (pc == null) {
+                // Without a network of its own the phone hears nobody, which says nothing about the PC.
+                fail(w, if (localNetworks.ipv4().isEmpty()) FailureReason.CONNECTION_LOST else FailureReason.ASLEEP)
+                return
+            }
+            heardSince = nowMs()
+
+            when (val outcome = withContext(Dispatchers.IO) { attemptOnce(pc, timing.reconnectAttemptMs) }) {
                 is Attempt.Established -> {
                     if (!stillWanted(mine)) {
                         outcome.link.close()
@@ -571,6 +617,10 @@ class WifiInputDispatcher(
     fun verifyNow(graceMs: Long = 1_500) {
         val current = link ?: return
         val mine = generation.get()
+        if (current.monitor.health(nowMs()) == LivenessMonitor.Health.LOST) {
+            onLost(current, mine)
+            return
+        }
         scope.launch {
             val asked = nowMs()
             current.monitor.onPingSent(asked)
@@ -611,6 +661,9 @@ class WifiInputDispatcher(
     private companion object {
         const val TAG = "WifiDispatcher"
         const val MAX_TEXT_BYTES = 512
+
+        /** A PC that is awake announces itself every three seconds. */
+        const val HEARD_LATELY_MS = 4_000L
 
         /** Largest clipboard payload sent to the PC; see [MAX_CLIPBOARD_UTF8_BYTES]. */
         const val MAX_CLIPBOARD_BYTES = MAX_CLIPBOARD_UTF8_BYTES

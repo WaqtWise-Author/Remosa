@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -66,6 +65,7 @@ import app.remosa.core.input.FailureReason
 import app.remosa.core.trust.DeviceEntry
 import app.remosa.platform.LocalPlatformActions
 import app.remosa.platform.Links
+import app.remosa.ui.components.PrimaryButton
 import app.remosa.ui.components.ConnectionHero
 import app.remosa.ui.components.DeviceRow
 import app.remosa.ui.components.HeroIllustration
@@ -73,6 +73,7 @@ import app.remosa.ui.components.RowState
 import app.remosa.ui.components.Scene
 import app.remosa.ui.components.SectionHeader
 import app.remosa.ui.components.StepRow
+import app.remosa.ui.components.WakeHelp
 import app.remosa.ui.theme.Spacing
 import app.remosa.ui.theme.rememberReducedMotion
 
@@ -245,11 +246,7 @@ private fun WakeFailedDialog(name: String, onRetry: () -> Unit, onDismiss: () ->
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                Text(stringResource(R.string.devices_wake_failed_body))
-                StepRow(1, stringResource(R.string.devices_wake_help_1))
-                StepRow(2, stringResource(R.string.devices_wake_help_2))
-                StepRow(3, stringResource(R.string.devices_wake_help_3))
-                StepRow(4, stringResource(R.string.devices_wake_help_4))
+                WakeHelp()
             }
         },
         confirmButton = { TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) } },
@@ -320,6 +317,7 @@ private fun DeviceList(
                     onDisconnect = actions::disconnect,
                     onRetry = actions::retry,
                     onDismiss = actions::disconnect,
+                    onWake = state.devices.firstOrNull { it.id == state.activeId && it.canWake }?.let { pc -> { actions.wake(pc) } },
                     onFixBluetooth = { reason ->
                         // The two Bluetooth failures a person can fix are fixed in the sheet.
                         if (reason == FailureReason.BLUETOOTH_PERMISSION || reason == FailureReason.BLUETOOTH_DISABLED) {
@@ -405,7 +403,7 @@ private fun EmptyDevices(searching: Boolean, onScan: () -> Unit, onAddOther: () 
             )
         }
         // Once Remosa runs on the PC, the code on its screen is the way in.
-        Button(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
+        PrimaryButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.padding(end = Spacing.sm))
             Text(stringResource(R.string.devices_scan))
         }

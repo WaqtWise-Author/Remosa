@@ -99,6 +99,9 @@ class ScreenClient(
     private var maxWidth = 0
     private var monitor = 0
 
+    /** How many places show the picture. From one to the next there is a moment in which both do. */
+    private var viewers = 0
+
     /** Tells the PC one spell of watching from the next, since the phone forgets the picture in between. */
     private var viewing = Random.nextInt(256)
     private var lastAsked = 0L
@@ -107,8 +110,9 @@ class ScreenClient(
         Thread(task, "remosa-screen").apply { isDaemon = true }
     }
 
-    /** Starts watching. A picture wider than [maxWidth] would be of no use on this phone. */
+    /** Starts watching, once for each [stop]. A picture wider than [maxWidth] would be of no use on this phone. */
     fun start(maxWidth: Int) = synchronized(lock) {
+        viewers++
         if (job != null) return
         this.maxWidth = maxWidth
         viewing = (viewing + 1) and 0xFF
@@ -125,6 +129,7 @@ class ScreenClient(
     fun stop() {
         synchronized(lock) {
             val running = job ?: return
+            if (--viewers > 0) return
             running.cancel()
             job = null
             stream = null

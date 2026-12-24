@@ -5,6 +5,7 @@
 pub mod clipboard;
 pub mod console;
 pub mod discovery;
+pub mod files;
 pub mod input;
 pub mod invite;
 pub mod launch;

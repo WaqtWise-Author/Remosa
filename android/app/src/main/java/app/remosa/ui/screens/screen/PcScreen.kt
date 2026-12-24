@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,6 +93,7 @@ import app.remosa.ui.screens.remote.RemoteUiState
 import app.remosa.ui.screens.remote.RemoteViewModel
 import app.remosa.ui.screens.remote.TypingField
 import app.remosa.ui.screens.remote.rememberTypingState
+import app.remosa.ui.components.PrimaryButton
 import app.remosa.ui.theme.Haptics
 import app.remosa.ui.theme.Spacing
 import app.remosa.ui.theme.rememberHaptics
@@ -226,7 +226,7 @@ fun PcScreen(
     if (help) HelpDialog(onDismiss = { help = false })
 }
 
-private val RemoteUiState.deviceName: String
+internal val RemoteUiState.deviceName: String
     get() = when (val now = connection) {
         is ConnectionState.Connected -> now.deviceName
         is ConnectionState.Reconnecting -> now.deviceName
@@ -236,7 +236,7 @@ private val RemoteUiState.deviceName: String
 // ── The picture ──────────────────────────────────────────────────────
 
 @Composable
-private fun Picture(
+internal fun Picture(
     picture: ScreenPicture,
     monitor: Int,
     cursor: ScreenCursor?,
@@ -372,7 +372,7 @@ private const val TICK_MS = 30L
 
 /** Says why there is no picture, or why it stands still. */
 @Composable
-private fun Status(
+internal fun Status(
     state: RemoteUiState,
     view: ScreenView,
     onTypePin: () -> Unit,
@@ -402,7 +402,7 @@ private fun Status(
             if (reconnecting || view.state == null) CircularProgressIndicator()
             Text(stringResource(text), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
             if (!reconnecting && view.state == ScreenState.LOCKED && showButton) {
-                Button(onClick = onTypePin) { Text(stringResource(R.string.screen_type_pin)) }
+                PrimaryButton(onClick = onTypePin) { Text(stringResource(R.string.screen_type_pin)) }
             }
         }
     }
@@ -440,7 +440,7 @@ private fun Tools(
 
 /** Types on the PC with the phone's keyboard. Every key goes at once, since the result is there to be seen. */
 @Composable
-private fun TypingPanel(
+internal fun TypingPanel(
     keyboard: KeyboardSession,
     haptics: Haptics,
     hidden: Boolean,

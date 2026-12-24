@@ -33,6 +33,13 @@ pub enum Scene {
     InUse(u32),
 }
 
+impl Scene {
+    /// Whether whoever is in front of the computer has yet to show that they may use it.
+    pub fn is_locked(self) -> bool {
+        matches!(self, Self::Locked(_) | Self::NobodySignedIn(_))
+    }
+}
+
 /// What the computer's own screen is doing now.
 pub fn scene() -> Scene {
     // SAFETY: takes no arguments.

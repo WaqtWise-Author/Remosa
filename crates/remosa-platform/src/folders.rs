@@ -4,18 +4,23 @@
 use crate::wide::narrow;
 use std::io;
 use std::path::PathBuf;
+use windows_sys::core::GUID;
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath};
 
 /// `C:\Program Files`.
 pub fn program_files() -> io::Result<PathBuf> {
+    known(&FOLDERID_ProgramFiles)
+}
+
+/// One of the folders that Windows has a number for.
+pub(crate) fn known(id: &GUID) -> io::Result<PathBuf> {
     let mut text = std::ptr::null_mut();
     // SAFETY: `text` is a valid out pointer; what comes back is a zero-terminated string that is freed exactly once,
     // whether or not the call worked, as its documentation asks.
     unsafe {
-        let status =
-            SHGetKnownFolderPath(&FOLDERID_ProgramFiles, 0, std::ptr::null_mut(), &mut text);
+        let status = SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut text);
         let path = (status >= 0 && !text.is_null()).then(|| {
             let length = (0..).take_while(|&i| *text.add(i) != 0).count();
             PathBuf::from(String::from_utf16_lossy(std::slice::from_raw_parts(

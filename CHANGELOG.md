@@ -2,6 +2,30 @@
 
 All notable changes are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com), and the project uses [Semantic Versioning](https://semver.org). The Android app, the desktop app and server and the git tag share one version number.
 
+## [Unreleased]
+
+### Added
+
+- **The PC's files on the phone.** On Wi-Fi, the Remote has a **Files** page: the drives, the desktop and the downloads, with the way back shown above and a search by name in the open folder. Tapping a file opens it on the PC with the program Windows opens it with. Files can only be looked at and opened, never changed, and not while the PC is locked.
+- **Close window**, on the Media page: closes the video player (MPC-HC, which comes with K-Lite) if it is open, and otherwise the window in front, but never the desktop.
+- **Android:** the Media page has *Full screen*, *Rewind* and *Forward*.
+- **Windows:** the page of the program can leave the phone's Wake button as the only thing on the network that wakes the PC (**Waking this PC**). It needs an administrator once.
+
+### Changed
+
+- **A new look, on the phone and on the PC**: a cool grey body with raised keys that go down when they are pressed, and orange only for what is on or is the way forward. In dark too.
+- **Android:** the Remote has six pages in one bar: Pad, Keyboard, Commands, Media, Files and Screen. The PC's screen is now a page of its own, with the pad under the picture; *Full view* shows it as before.
+- **Android:** the Keyboard page is the keyboard of the PC. The ready-made commands (clipboard, shortcuts, and what was under *On the PC*) moved to the Commands page.
+- **Only the Wake button wakes a PC.** While a PC sleeps the phone sends it nothing at all: the Remote says that it is asleep and offers **Wake**. The PC tells the phone before it goes to sleep, so there is no trying to reconnect either. When the PC is awake again, the phone connects by itself.
+
+### Fixed
+
+- **Android:** on a phone in Arabic, or another language that reads from right to left, the pages were mirrored, and the PC's keyboard with them.
+
+### Removed
+
+- **Android:** the Slides page, and what is playing on the Media page.
+
 ## [2.2.0] - 2026-12-24
 
 ### Added

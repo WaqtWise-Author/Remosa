@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The shortcuts under Keys are the same list whether the phone's own keyboard is open or not: two columns that
+ * The shortcuts under Commands are the same list whether the phone's own keyboard is open or not: two columns that
  * scroll up and down. (They used to turn into one row to slide sideways when there was not much room.)
  */
 @RunWith(RobolectricTestRunner::class)
@@ -33,7 +33,7 @@ class ShortcutsLayoutTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val actions = object : RemoteActions {
+    private val actions = object : RemoteActions by RemoteActions.None {
         override fun send(event: InputEvent) {}
         override fun disconnect() {}
         override fun pasteFromPhone() {}
@@ -47,9 +47,9 @@ class ShortcutsLayoutTest {
     @Before
     fun setUp() = noAnimations()
 
-    private fun openKeys() {
+    private fun openCommands() {
         compose.show { RemoteScreen(Fixtures.remote(), actions, KeyboardSession { }, onGoToDevices = {}) }
-        compose.onNodeWithText(string(R.string.remote_mode_keys)).performClick()
+        compose.onNodeWithText(string(R.string.remote_mode_commands)).performClick()
         compose.settle()
     }
 
@@ -68,7 +68,7 @@ class ShortcutsLayoutTest {
 
     @Test
     fun `with room to spare the shortcuts are two columns that scroll`() {
-        openKeys()
+        openCommands()
         assertTwoColumnsDownTheScreen()
     }
 
@@ -76,7 +76,7 @@ class ShortcutsLayoutTest {
     @Test
     @Config(qualifiers = "w411dp-h480dp-420dpi")
     fun `with little room the shortcuts are still two columns that scroll, not one row to slide along`() {
-        openKeys()
+        openCommands()
         assertTwoColumnsDownTheScreen()
     }
 }

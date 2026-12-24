@@ -73,6 +73,7 @@ class SettingsRepository(private val context: Context) {
         val SHOW_SCROLL_STRIP = booleanPreferencesKey("show_scroll_strip")
         // Keyboard & clipboard
         val CLIPBOARD_SYNC = booleanPreferencesKey("clipboard_sync")
+        val SEND_KEYS_AT_ONCE = booleanPreferencesKey("send_keys_at_once")
         val SHORTCUTS = stringSetPreferencesKey("shortcuts")
         // Connection
         val AUTO_CONNECT = booleanPreferencesKey("auto_connect")
@@ -134,6 +135,7 @@ class SettingsRepository(private val context: Context) {
             showTouchpadButtons = p[Keys.SHOW_TOUCHPAD_BUTTONS] ?: d.showTouchpadButtons,
             showScrollStrip = p[Keys.SHOW_SCROLL_STRIP] ?: d.showScrollStrip,
             clipboardSync = p[Keys.CLIPBOARD_SYNC] ?: d.clipboardSync,
+            sendKeysAtOnce = p[Keys.SEND_KEYS_AT_ONCE] ?: d.sendKeysAtOnce,
             shortcuts = savedShortcuts(p[Keys.SHORTCUTS]) ?: d.shortcuts,
             autoConnect = p[Keys.AUTO_CONNECT] ?: d.autoConnect,
             keepConnectionAlive = p[Keys.KEEP_ALIVE] ?: d.keepConnectionAlive,
@@ -161,6 +163,7 @@ class SettingsRepository(private val context: Context) {
         p[Keys.SHOW_TOUCHPAD_BUTTONS] = u.showTouchpadButtons
         p[Keys.SHOW_SCROLL_STRIP] = u.showScrollStrip
         p[Keys.CLIPBOARD_SYNC] = u.clipboardSync
+        p[Keys.SEND_KEYS_AT_ONCE] = u.sendKeysAtOnce
         p[Keys.SHORTCUTS] = u.shortcuts.mapTo(HashSet()) { it.name }
         p[Keys.AUTO_CONNECT] = u.autoConnect
         p[Keys.KEEP_ALIVE] = u.keepConnectionAlive

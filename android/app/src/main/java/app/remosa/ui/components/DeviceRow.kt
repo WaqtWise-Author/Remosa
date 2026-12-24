@@ -1,6 +1,7 @@
 package app.remosa.ui.components
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -88,7 +89,10 @@ fun DeviceRow(
 
     Row(
         modifier = modifier
+            .padding(horizontal = Spacing.screen, vertical = Spacing.xs)
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.devices_connect), onClick = onClick)
             .heightIn(min = 72.dp)
             .padding(horizontal = Spacing.screen, vertical = Spacing.md)
@@ -110,7 +114,7 @@ fun DeviceRow(
                 size = 14.dp,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                    .border(2.dp, MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
             )
         }
 
@@ -154,7 +158,7 @@ fun DeviceRow(
             // A PC that is already paired is connected to by tapping its row; a new one gets a button
             // so that the first step is obvious.
             RowState.IDLE -> if (!entry.paired) {
-                Button(onClick = onClick) { Text(stringResource(R.string.devices_pair)) }
+                PrimaryButton(onClick = onClick) { Text(stringResource(R.string.devices_pair)) }
             } else if (entry.canWake) {
                 FilledTonalButton(onClick = onWake) {
                     Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.padding(end = Spacing.xs).size(18.dp))

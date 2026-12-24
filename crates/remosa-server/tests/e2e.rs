@@ -3,6 +3,7 @@
 
 use remosa_crypto::{generate_keypair, NoiseInitiator, NoiseTransport};
 use remosa_platform::clipboard::Clipboard;
+use remosa_platform::files::Files;
 use remosa_platform::screen::{Monitor, ScreenSource};
 use remosa_platform::{InputCall, PlatformError, RecordingBackend};
 use remosa_protocol::*;
@@ -56,12 +57,46 @@ impl ScreenSource for Plain {
     }
 }
 
+/// A drive with a folder of three hundred films on it, and the files that were opened.
+#[derive(Default)]
+struct Films(Mutex<Vec<String>>);
+
+fn film(n: usize) -> FileEntry {
+    FileEntry {
+        kind: FileKind::File,
+        name: format!("A film with quite a long name, part {n}.mkv"),
+        size: Some(n as u64),
+        path: None,
+    }
+}
+
+impl Files for Films {
+    fn list(&self, path: &str) -> Result<Vec<FileEntry>, FileStatus> {
+        match path {
+            "D:\\Films" => Ok((0..300).map(film).collect()),
+            _ => Err(FileStatus::NotFound),
+        }
+    }
+    fn count(&self, _: &str) -> Option<u64> {
+        None
+    }
+    fn open(&self, path: &str) -> Result<(), FileStatus> {
+        self.0.lock().unwrap().push(path.to_owned());
+        if path.ends_with(".mkv") {
+            Ok(())
+        } else {
+            Err(FileStatus::NothingOpensIt)
+        }
+    }
+}
+
 struct TestServer {
     addr: SocketAddr,
     public_key: [u8; 32],
     handle: ServerHandle,
     calls: Arc<Mutex<Vec<InputCall>>>,
     clipboard: Arc<Mutex<Option<String>>>,
+    films: Arc<Films>,
     stop: Option<oneshot::Sender<()>>,
     task: Option<JoinHandle<()>>,
     dir: PathBuf,
@@ -102,10 +137,12 @@ impl TestServer {
             Box::new(move || Ok(Box::new(Memory(cell.clone())) as Box<dyn Clipboard>))
         };
 
+        let films = Arc::new(Films::default());
         let server = Server::bind(config, Box::new(backend), factory)
             .await
             .expect("bind")
-            .with_screen(Box::new(|| Box::new(Plain)));
+            .with_screen(Box::new(|| Box::new(Plain)))
+            .with_files(films.clone());
         let addr = server.local_addr().unwrap();
         let (stop, stopped) = oneshot::channel::<()>();
         let handle = server.handle();
@@ -119,6 +156,7 @@ impl TestServer {
             handle,
             calls,
             clipboard,
+            films,
             stop: Some(stop),
             task: Some(task),
             dir,
@@ -1015,6 +1053,136 @@ async fn shutdown_releases_everything_still_held() {
     );
 }
 
+// ── Files ────────────────────────────────────────────────────────────────
+
+async fn part_of(client: &mut Client, request: u8, offset: usize, path: &str) -> ServerMessage {
+    client
+        .send(ClientMessage::FilesList {
+            request,
+            offset: offset as u16,
+            path: path.into(),
+        })
+        .await;
+    client.recv_message().await.expect("an answer")
+}
+
+#[tokio::test]
+async fn a_folder_that_does_not_fit_in_one_packet_comes_in_parts() {
+    let server = TestServer::start(|_| {}).await;
+    let mut client = connected(&server).await;
+    let mut got = Vec::new();
+    let mut parts = 0;
+    while got.len() < 300 {
+        let ServerMessage::FilesPage {
+            request: 1,
+            status: FileStatus::Done,
+            total: 300,
+            offset,
+            entries,
+        } = part_of(&mut client, 1, got.len(), "D:\\Films").await
+        else {
+            panic!("expected a part of the folder");
+        };
+        assert_eq!(usize::from(offset), got.len());
+        assert!(!entries.is_empty());
+        got.extend(entries);
+        parts += 1;
+    }
+    assert!(parts > 1);
+    assert_eq!(got, (0..300).map(film).collect::<Vec<_>>());
+    assert!(matches!(
+        part_of(&mut client, 2, 0, "D:\\nothing").await,
+        ServerMessage::FilesPage {
+            request: 2,
+            status: FileStatus::NotFound,
+            total: 0,
+            ..
+        }
+    ));
+}
+
+#[tokio::test]
+async fn a_file_is_opened_once_however_often_the_phone_asks_for_an_answer() {
+    let server = TestServer::start(|_| {}).await;
+    let mut client = connected(&server).await;
+    let film = "D:\\Films\\a.mkv";
+    let mut open = async |request, path: &str| {
+        client
+            .send(ClientMessage::FileOpen {
+                request,
+                path: path.into(),
+            })
+            .await;
+        client.recv_message().await
+    };
+    let opened = |request, status| Some(ServerMessage::FileOpened { request, status });
+    assert_eq!(open(5, film).await, opened(5, FileStatus::Done));
+    assert_eq!(open(5, film).await, opened(5, FileStatus::Done));
+    assert_eq!(open(6, film).await, opened(6, FileStatus::Done));
+    assert_eq!(
+        open(7, "D:\\odd").await,
+        opened(7, FileStatus::NothingOpensIt)
+    );
+    assert_eq!(*server.films.0.lock().unwrap(), [film, film, "D:\\odd"]);
+}
+
+// ── Sleep ────────────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn phones_are_told_before_the_pc_sleeps_and_nothing_answers_until_it_is_back() {
+    let server = TestServer::start(|c| c.maintenance_interval = Duration::from_secs(60)).await;
+    let mut client = connected(&server).await;
+    client
+        .send(ClientMessage::MouseButton {
+            button: MouseButtonKind::Left,
+            pressed: true,
+        })
+        .await;
+    server.wait_for_calls(1).await;
+
+    server.handle.going_to_sleep().await;
+    assert_eq!(
+        client.recv_message().await,
+        Some(ServerMessage::GoingToSleep)
+    );
+    while client.recv_quiet().await.is_some() {}
+    assert_eq!(server.handle.status().await.sessions, 0);
+    assert_eq!(
+        server.wait_for_calls(2).await[1],
+        InputCall::MouseButton(MouseButtonKind::Left, false),
+        "nothing stays pressed"
+    );
+
+    let mut probe = vec![WIRE_DISCOVERY_PROBE];
+    probe.extend_from_slice(REMOSA_DISCOVERY_MAGIC);
+    client.socket.send(&probe).await.unwrap();
+    assert!(client.recv_quiet().await.is_none(), "not to be found");
+    assert_eq!(
+        client.handshake(server.public_key).await,
+        Handshake::NoReply
+    );
+
+    server.handle.woke();
+    assert_eq!(
+        client.handshake(server.public_key).await,
+        Handshake::Established
+    );
+}
+
+#[tokio::test]
+async fn a_pc_that_did_not_sleep_after_all_is_found_again() {
+    let server = TestServer::start(|_| {}).await;
+    let mut client = connected(&server).await;
+    server.handle.going_to_sleep().await;
+    while client.recv_quiet().await.is_some() {}
+    // Ten rounds of the housekeeping, which takes 20 ms a round here.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(
+        client.handshake(server.public_key).await,
+        Handshake::Established
+    );
+}
+
 // ── Clipboard and now-playing ────────────────────────────────────────────
 
 #[tokio::test]
@@ -1090,6 +1258,8 @@ async fn the_server_tells_the_phone_which_os_it_runs_on() {
     assert_eq!(info.os, HostOs::Windows);
     assert!(info.supports(capabilities::CLIPBOARD));
     assert!(info.supports(capabilities::SCREEN));
+    assert!(info.supports(capabilities::FILES));
+    assert!(info.supports(capabilities::CLOSE_WINDOW));
     assert!(!info.supports(capabilities::NOW_PLAYING));
     assert_eq!(info.wake, remosa_platform::netif::wake_addresses());
     let (major, ..) = info.version;

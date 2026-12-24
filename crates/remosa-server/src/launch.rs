@@ -80,6 +80,10 @@ pub async fn start_with(options: Options, input: Box<dyn InputBackend>) -> Resul
         Box::new(|| SystemClipboard::new().map(|c| Box::new(c) as Box<dyn Clipboard>));
     Server::bind(config, input, clipboard)
         .await
-        .map(|server| server.with_screen(Box::new(remosa_platform::screen::open_screen)))
+        .map(|server| {
+            server
+                .with_screen(Box::new(remosa_platform::screen::open_screen))
+                .with_files(std::sync::Arc::new(remosa_platform::files::ThisComputer))
+        })
         .map_err(|e| e.to_string())
 }

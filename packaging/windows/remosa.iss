@@ -29,7 +29,7 @@
 #define AppExe "remosa.exe"
 ; The service that types on the sign-in screen, as Windows knows it (see crates/remosa-signin).
 #define SignInService "RemosaSignIn"
-; The key Windows reads at sign-in. The program writes the same entry when "Start at login" is switched on in its menu.
+; The key Windows reads at sign-in. The program writes the same entry when "Start with Windows" is switched on in its menu.
 ; "--background" is what it is started with then: quietly, with no page opening by itself.
 #define RunKey "Software\Microsoft\Windows\CurrentVersion\Run"
 

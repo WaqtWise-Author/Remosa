@@ -54,7 +54,7 @@ pub fn run(
     let pair = MenuItem::new("Pair a phone…", true, None);
     let update = MenuItem::new(&menu.update, true, None);
     let native = NativeMenu::new();
-    let autostart = CheckMenuItem::new("Start at login", true, menu.autostart, None);
+    let autostart = CheckMenuItem::new("Start with Windows", true, menu.autostart, None);
     let quit = MenuItem::new("Quit Remosa", true, None);
     let status = MenuItem::new(&menu.status, false, None);
 

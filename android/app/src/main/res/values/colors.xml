@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The app's surface colour (the default orange accent), so the splash matches the first frame. -->
-    <color name="splash_background">#FFFFF7F4</color>
+    <color name="splash_background">#FFE5E9EE</color>
     <!-- The launcher icon background. -->
     <color name="ic_launcher_background">#FFEE5A3A</color>
 </resources>

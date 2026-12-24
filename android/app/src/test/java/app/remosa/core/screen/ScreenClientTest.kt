@@ -84,6 +84,21 @@ class ScreenClientTest {
     }
 
     @Test
+    fun `going from one view of the screen to another does not stop the watching`() {
+        started()
+        // The full view opens before the page behind it is gone.
+        client.start(1920)
+        client.stop()
+        assertTrue(client.view.value.watching)
+        assertEquals(0, sentOf(ScreenCodec.STOP).size)
+
+        client.stop()
+        assertEquals(1, sentOf(ScreenCodec.STOP).size)
+        client.stop()
+        assertEquals("nothing is left to stop", 1, sentOf(ScreenCodec.STOP).size)
+    }
+
+    @Test
     fun `the parts of a tile may come in any order, and twice`() {
         started()
         val whole = jpeg(Color.BLUE)

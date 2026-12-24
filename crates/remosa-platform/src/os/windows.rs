@@ -1,5 +1,6 @@
 //! Windows input injection through `SendInput`.
 
+use super::close;
 use super::desktop::{self, Reach};
 use super::windows_plan::{plan_sign_in_text, plan_text, TextStroke};
 use crate::backend::{InputBackend, PlatformError, Result};
@@ -345,6 +346,7 @@ impl InputBackend for WindowsInput {
             SystemAction::Screenshot => {
                 send_chord(self.reach, &[VK_LWIN, VK_LSHIFT, b'S' as u16], "screenshot")
             }
+            SystemAction::CloseWindow => close::front(),
             SystemAction::Browser => {
                 std::process::Command::new("explorer")
                     .arg("https://")
