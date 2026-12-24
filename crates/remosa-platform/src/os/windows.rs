@@ -221,6 +221,20 @@ impl InputBackend for WindowsInput {
         )
     }
 
+    fn pointer_to(&mut self, monitor: u8, x: u16, y: u16) -> Result<()> {
+        let (x, y) = super::screen::pointer_target(monitor, x, y)?;
+        send_inputs(
+            self.reach,
+            &mut [mouse_input(
+                x,
+                y,
+                0,
+                MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+            )],
+            "pointer",
+        )
+    }
+
     fn mouse_button(&mut self, button: MouseButtonKind, pressed: bool) -> Result<()> {
         let flags = match (button, pressed) {
             (MouseButtonKind::Left, true) => MOUSEEVENTF_LEFTDOWN,

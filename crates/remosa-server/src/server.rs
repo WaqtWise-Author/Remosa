@@ -5,6 +5,7 @@ use crate::discovery;
 use crate::input::InputWorker;
 use crate::invite::{self, Invite};
 use crate::pairing::{Admission, Pairing, PairingMode};
+use crate::screen::{Outbox, Screen, ScreenFactory, Viewer, Wish};
 use crate::sessions::{Session, SessionTable};
 use bytes::BytesMut;
 use remosa_crypto::{
@@ -16,7 +17,7 @@ use std::future::Future;
 use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::net::UdpSocket;
 use tokio::sync::Mutex;
@@ -115,6 +116,8 @@ struct Shared {
     config: ServerConfig,
     /// The network cards that can wake this computer, and when they were read.
     wake: std::sync::Mutex<Option<(Instant, Vec<MacAddress>)>>,
+    /// The screen, if phones may see it.
+    screen: OnceLock<Screen>,
 }
 
 impl Shared {
@@ -280,10 +283,17 @@ impl Server {
             backend_name,
             config,
             wake: std::sync::Mutex::new(None),
+            screen: OnceLock::new(),
         };
         Ok(Self {
             shared: Arc::new(shared),
         })
+    }
+
+    /// Lets paired phones see the screen.
+    pub fn with_screen(self, open: ScreenFactory) -> Self {
+        let _ = self.shared.screen.set(Screen::new(open));
+        self
     }
 
     pub fn handle(&self) -> ServerHandle {
@@ -507,7 +517,7 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
     let nonce = u64::from_le_bytes(packet[1..9].try_into().expect("slice is 8 bytes"));
     let ciphertext = &packet[9..];
 
-    let message = {
+    let (message, key) = {
         let mut state = shared.state.lock().await;
         let Some(session) = state.sessions.get_mut(&src) else {
             debug!("transport packet from {src} without a session");
@@ -526,7 +536,7 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
         match ClientMessage::decode(&plaintext) {
             Ok(message) => {
                 session.held.observe(&message);
-                message
+                (message, session.client_pubkey)
             }
             Err(err) => {
                 debug!("undecodable message from {src}: {err}");
@@ -573,9 +583,40 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
             send_reply(
                 shared,
                 src,
-                &ServerMessage::HostInfo(host_info(shared.wake_addresses())),
+                &ServerMessage::HostInfo(host_info(
+                    shared.wake_addresses(),
+                    shared.screen.get().is_some(),
+                )),
             )
             .await;
+        }
+        ClientMessage::ScreenWatch {
+            max_width,
+            monitor,
+            view,
+        } => {
+            if let Some(screen) = shared.screen.get() {
+                let wish = Wish {
+                    max_width,
+                    monitor,
+                    view,
+                };
+                screen.watch(Viewer { addr: src, key }, wish, || screen_outbox(shared));
+            }
+        }
+        ClientMessage::ScreenStop => {
+            if let Some(screen) = shared.screen.get() {
+                screen.stop(src);
+            }
+        }
+        ClientMessage::ScreenAck {
+            stream,
+            highest,
+            received,
+        } => {
+            if let Some(screen) = shared.screen.get() {
+                screen.acknowledged(src, stream, highest, received);
+            }
         }
         other => shared.input.send(other),
     }
@@ -583,11 +624,11 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
 
 /// What this server tells a phone about itself: the OS it runs on, the features
 /// it offers (so the app can hide what is not implemented), its version, and how to wake it.
-pub fn host_info(wake: Vec<MacAddress>) -> HostInfo {
+pub fn host_info(wake: Vec<MacAddress>, screen: bool) -> HostInfo {
     HostInfo {
         os: HostOs::Windows,
         // Now-playing metadata is not implemented yet, so it is not advertised.
-        capabilities: capabilities::CLIPBOARD,
+        capabilities: capabilities::CLIPBOARD | if screen { capabilities::SCREEN } else { 0 },
         version: parse_version(env!("CARGO_PKG_VERSION")),
         wake,
     }
@@ -617,6 +658,46 @@ pub fn frame_transport(nonce: u64, ciphertext: &[u8]) -> Vec<u8> {
     out.extend_from_slice(&nonce.to_le_bytes());
     out.extend_from_slice(ciphertext);
     out
+}
+
+/// How the thread that reads the screen sends what it has. It keeps the server from being neither stopped nor
+/// forgotten: once the server is gone, there is nobody to send to.
+fn screen_outbox(shared: &Arc<Shared>) -> Outbox {
+    let runtime = tokio::runtime::Handle::current();
+    let server = Arc::downgrade(shared);
+    Box::new(move |dst, messages| {
+        let Some(shared) = server.upgrade() else {
+            return false;
+        };
+        runtime.block_on(async {
+            let mut datagrams = Vec::with_capacity(messages.len());
+            {
+                let state = shared.state.lock().await;
+                let Some(session) = state.sessions.get(&dst) else {
+                    return false;
+                };
+                for message in &messages {
+                    let mut plain = BytesMut::new();
+                    if message.encode(&mut plain).is_err() {
+                        continue;
+                    }
+                    match session.transport.encrypt(&plain) {
+                        Ok((nonce, ciphertext)) => {
+                            datagrams.push(frame_transport(nonce, &ciphertext));
+                        }
+                        Err(err) => {
+                            warn!("could not encrypt the picture for {dst}: {err}");
+                            return false;
+                        }
+                    }
+                }
+            }
+            for datagram in datagrams {
+                let _ = shared.socket.send_to(&datagram, dst).await;
+            }
+            true
+        })
+    })
 }
 
 async fn send_reply(shared: &Shared, dst: SocketAddr, message: &ServerMessage) {
@@ -667,7 +748,9 @@ mod tests {
 
     #[test]
     fn host_info_reports_this_build() {
-        let info = host_info(vec![[1, 2, 3, 4, 5, 6]]);
+        let info = host_info(vec![[1, 2, 3, 4, 5, 6]], true);
+        assert!(info.supports(capabilities::SCREEN));
+        assert!(!host_info(vec![], false).supports(capabilities::SCREEN));
         assert_eq!(info.wake, vec![[1, 2, 3, 4, 5, 6]]);
         assert_eq!(info.os, HostOs::Windows);
         assert!(info.supports(capabilities::CLIPBOARD));

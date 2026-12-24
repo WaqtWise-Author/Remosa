@@ -6,7 +6,7 @@
 //! Instead every input message is queued here and applied strictly in order.
 
 use remosa_platform::{InputBackend, PlatformError};
-use remosa_protocol::ClientMessage;
+use remosa_protocol::{ClientMessage, PointerAction};
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc;
@@ -118,8 +118,29 @@ pub fn apply(
         ClientMessage::VolumeCmd(direction) => backend.volume(*direction),
         ClientMessage::LockScreen => backend.lock_screen(),
         ClientMessage::LaunchAction(action) => backend.launch(*action),
+        ClientMessage::ScreenPointer {
+            monitor,
+            x,
+            y,
+            action,
+        } => {
+            let moved = backend.pointer_to(*monitor, *x, *y);
+            match (*action, moved) {
+                // Nothing is clicked where the pointer happened to be, but what is held is always let go.
+                (PointerAction::Release(button), _) => backend.mouse_button(button, false),
+                (_, Err(err)) => Err(err),
+                (PointerAction::Move, Ok(())) => Ok(()),
+                (PointerAction::Press(button), Ok(())) => backend.mouse_button(button, true),
+                (PointerAction::Click(button), Ok(())) => backend
+                    .mouse_button(button, true)
+                    .and_then(|()| backend.mouse_button(button, false)),
+            }
+        }
         ClientMessage::ClipboardGet
         | ClientMessage::ClipboardSet(_)
+        | ClientMessage::ScreenWatch { .. }
+        | ClientMessage::ScreenStop
+        | ClientMessage::ScreenAck { .. }
         | ClientMessage::NowPlayingQuery
         | ClientMessage::HostInfoQuery => return None,
     })
@@ -200,6 +221,56 @@ mod tests {
             "MouseMove"
         );
         assert_eq!(kind(&ClientMessage::LockScreen), "LockScreen");
+    }
+
+    #[test]
+    fn a_click_on_the_picture_lands_there_or_nowhere() {
+        let at = |action| ClientMessage::ScreenPointer {
+            monitor: 1,
+            x: 7,
+            y: 9,
+            action,
+        };
+        let there = InputCall::PointerTo {
+            monitor: 1,
+            x: 7,
+            y: 9,
+        };
+        let left = MouseButtonKind::Left;
+        let press = InputCall::MouseButton(left, true);
+        let release = InputCall::MouseButton(left, false);
+
+        for (action, reachable, unreachable) in [
+            (PointerAction::Move, vec![there.clone()], vec![]),
+            (
+                PointerAction::Press(left),
+                vec![there.clone(), press.clone()],
+                vec![],
+            ),
+            (
+                PointerAction::Release(left),
+                vec![there.clone(), release.clone()],
+                vec![release.clone()],
+            ),
+            (
+                PointerAction::Click(left),
+                vec![there.clone(), press, release],
+                vec![],
+            ),
+        ] {
+            let mut backend = RecordingBackend::new();
+            let calls = backend.calls();
+            assert!(apply(&mut backend, &at(action)).unwrap().is_ok());
+            assert_eq!(*calls.lock().unwrap(), reachable);
+
+            let calls = Arc::default();
+            let mut backend = Flaky {
+                fail_next: true,
+                calls: Arc::clone(&calls),
+            };
+            let _ = apply(&mut backend, &at(action));
+            assert_eq!(*calls.lock().unwrap(), unreachable);
+        }
     }
 
     #[test]
@@ -312,7 +383,18 @@ mod tests {
                 .push(InputCall::MouseMove(dx, dy));
             Ok(())
         }
-        fn mouse_button(&mut self, _: MouseButtonKind, _: bool) -> Result<(), PlatformError> {
+        fn pointer_to(&mut self, _: u8, _: u16, _: u16) -> Result<(), PlatformError> {
+            Err(PlatformError::Os("no such monitor".into()))
+        }
+        fn mouse_button(
+            &mut self,
+            button: MouseButtonKind,
+            down: bool,
+        ) -> Result<(), PlatformError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(InputCall::MouseButton(button, down));
             Err(PlatformError::Os("simulated failure".into()))
         }
         fn scroll(&mut self, _: i16) -> Result<(), PlatformError> {
@@ -352,9 +434,10 @@ mod tests {
             pressed: true,
         }); // errors
         worker.send(ClientMessage::MouseMove { dx: 2, dy: 2 }); // must still be applied
-        let recorded = wait_for(&calls, 1);
+        let recorded = wait_for(&calls, 2);
         worker.shutdown();
-        assert_eq!(recorded, vec![InputCall::MouseMove(2, 2)]);
+        let failed = InputCall::MouseButton(MouseButtonKind::Left, true);
+        assert_eq!(recorded, vec![failed, InputCall::MouseMove(2, 2)]);
     }
 
     // ── ErrorThrottle ───────────────────────────────────────────────────

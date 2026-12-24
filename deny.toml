@@ -29,6 +29,8 @@ allow = [
     "Unlicense",
     "MPL-2.0",
     "CDLA-Permissive-2.0",
+    # The Independent JPEG Group's own, as permissive as MIT: jpeg-encoder has a few lines of theirs.
+    "IJG",
 ]
 confidence-threshold = 0.9
 

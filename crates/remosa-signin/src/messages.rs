@@ -1,7 +1,9 @@
 //! An input backend that turns what it is asked to do back into the message it came from, for passing it on.
 
 use remosa_platform::{InputBackend, Result};
-use remosa_protocol::{ClientMessage, MediaAction, MouseButtonKind, SystemAction, VolumeDirection};
+use remosa_protocol::{
+    ClientMessage, MediaAction, MouseButtonKind, PointerAction, SystemAction, VolumeDirection,
+};
 
 pub(crate) struct Messages<F> {
     pub name: &'static str,
@@ -14,6 +16,14 @@ impl<F: FnMut(ClientMessage) -> Result<()> + Send> InputBackend for Messages<F> 
     }
     fn mouse_move(&mut self, dx: i16, dy: i16) -> Result<()> {
         (self.to)(ClientMessage::MouseMove { dx, dy })
+    }
+    fn pointer_to(&mut self, monitor: u8, x: u16, y: u16) -> Result<()> {
+        (self.to)(ClientMessage::ScreenPointer {
+            monitor,
+            x,
+            y,
+            action: PointerAction::Move,
+        })
     }
     fn mouse_button(&mut self, button: MouseButtonKind, pressed: bool) -> Result<()> {
         (self.to)(ClientMessage::MouseButton { button, pressed })
@@ -54,6 +64,12 @@ mod tests {
     fn every_message_comes_out_as_it_went_in() {
         let sent = [
             ClientMessage::MouseMove { dx: -3, dy: 4 },
+            ClientMessage::ScreenPointer {
+                monitor: 1,
+                x: 2,
+                y: 3,
+                action: PointerAction::Move,
+            },
             ClientMessage::MouseButton {
                 button: MouseButtonKind::Right,
                 pressed: true,

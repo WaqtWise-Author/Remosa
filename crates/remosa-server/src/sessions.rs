@@ -5,7 +5,7 @@
 //! rule here is covered by plain unit tests.
 
 use remosa_crypto::NoiseTransport;
-use remosa_protocol::{ClientMessage, MouseButtonKind};
+use remosa_protocol::{ClientMessage, MouseButtonKind, PointerAction};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -39,6 +39,13 @@ impl HeldInputs {
             ClientMessage::MouseButton { button, pressed } => {
                 self.buttons[Self::button_slot(button)] = pressed;
             }
+            ClientMessage::ScreenPointer { action, .. } => match action {
+                PointerAction::Press(button) => self.buttons[Self::button_slot(button)] = true,
+                PointerAction::Release(button) | PointerAction::Click(button) => {
+                    self.buttons[Self::button_slot(button)] = false;
+                }
+                PointerAction::Move => {}
+            },
             ClientMessage::KeyPress { keycode, mods } => {
                 match self.keys.iter_mut().find(|(k, _)| *k == keycode) {
                     Some(held) => held.1 = mods,
@@ -307,6 +314,27 @@ mod tests {
             held.take_release_messages().is_empty(),
             "nothing left to release"
         );
+    }
+
+    #[test]
+    fn a_button_pressed_on_the_picture_is_held_like_any_other() {
+        let at = |action| ClientMessage::ScreenPointer {
+            monitor: 0,
+            x: 1,
+            y: 2,
+            action,
+        };
+        let left = MouseButtonKind::Left;
+        let mut held = HeldInputs::default();
+        held.observe(&at(PointerAction::Click(left)));
+        held.observe(&at(PointerAction::Move));
+        assert!(held.is_empty());
+        held.observe(&at(PointerAction::Press(left)));
+        held.observe(&at(PointerAction::Move));
+        assert_eq!(held.take_release_messages(), vec![button(left, false)]);
+        held.observe(&at(PointerAction::Press(left)));
+        held.observe(&at(PointerAction::Release(left)));
+        assert!(held.is_empty());
     }
 
     #[test]

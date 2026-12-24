@@ -33,6 +33,8 @@ pub trait InputBackend: Send {
     fn name(&self) -> &'static str;
 
     fn mouse_move(&mut self, dx: i16, dy: i16) -> Result<()>;
+    /// Puts the pointer at a point of a monitor (numbered as [`crate::screen`] numbers them), in 65536ths of it.
+    fn pointer_to(&mut self, monitor: u8, x: u16, y: u16) -> Result<()>;
     fn mouse_button(&mut self, button: MouseButtonKind, pressed: bool) -> Result<()>;
     /// `delta` is in wheel notches; positive scrolls up (content moves down).
     fn scroll(&mut self, delta: i16) -> Result<()>;
@@ -48,6 +50,7 @@ pub trait InputBackend: Send {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InputCall {
     MouseMove(i16, i16),
+    PointerTo { monitor: u8, x: u16, y: u16 },
     MouseButton(MouseButtonKind, bool),
     Scroll(i16),
     Key { usage: u16, mods: u8, pressed: bool },
@@ -88,6 +91,9 @@ impl InputBackend for RecordingBackend {
     }
     fn mouse_move(&mut self, dx: i16, dy: i16) -> Result<()> {
         self.record(InputCall::MouseMove(dx, dy))
+    }
+    fn pointer_to(&mut self, monitor: u8, x: u16, y: u16) -> Result<()> {
+        self.record(InputCall::PointerTo { monitor, x, y })
     }
     fn mouse_button(&mut self, button: MouseButtonKind, pressed: bool) -> Result<()> {
         self.record(InputCall::MouseButton(button, pressed))

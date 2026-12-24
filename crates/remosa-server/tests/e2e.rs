@@ -3,6 +3,7 @@
 
 use remosa_crypto::{generate_keypair, NoiseInitiator, NoiseTransport};
 use remosa_platform::clipboard::Clipboard;
+use remosa_platform::screen::{Monitor, ScreenSource};
 use remosa_platform::{InputCall, PlatformError, RecordingBackend};
 use remosa_protocol::*;
 use remosa_server::clipboard::ClipboardFactory;
@@ -30,6 +31,28 @@ impl Clipboard for Memory {
     fn set_text(&mut self, text: &str) -> Result<(), PlatformError> {
         *self.0.lock().unwrap() = Some(text.to_owned());
         Ok(())
+    }
+}
+
+/// A monitor that is all one colour, and does not change.
+struct Plain;
+
+impl ScreenSource for Plain {
+    fn monitors(&mut self) -> Vec<Monitor> {
+        vec![Monitor {
+            left: 0,
+            top: 0,
+            width: 400,
+            height: 200,
+        }]
+    }
+    fn read(&mut self, monitor: Monitor, pixels: &mut Vec<u8>) -> Result<(), PlatformError> {
+        pixels.clear();
+        pixels.resize((monitor.width * monitor.height * 4) as usize, 200);
+        Ok(())
+    }
+    fn cursor(&mut self) -> Option<(i32, i32)> {
+        Some((100, 100))
     }
 }
 
@@ -81,7 +104,8 @@ impl TestServer {
 
         let server = Server::bind(config, Box::new(backend), factory)
             .await
-            .expect("bind");
+            .expect("bind")
+            .with_screen(Box::new(|| Box::new(Plain)));
         let addr = server.local_addr().unwrap();
         let (stop, stopped) = oneshot::channel::<()>();
         let handle = server.handle();
@@ -1065,10 +1089,101 @@ async fn the_server_tells_the_phone_which_os_it_runs_on() {
     };
     assert_eq!(info.os, HostOs::Windows);
     assert!(info.supports(capabilities::CLIPBOARD));
+    assert!(info.supports(capabilities::SCREEN));
     assert!(!info.supports(capabilities::NOW_PLAYING));
     assert_eq!(info.wake, remosa_platform::netif::wake_addresses());
     let (major, ..) = info.version;
     assert_eq!(major, 2);
+}
+
+#[tokio::test]
+async fn a_paired_phone_sees_the_screen_and_clicks_on_it() {
+    let mut server = TestServer::start(|_| {}).await;
+    let mut client = connected(&server).await;
+    let watch = ClientMessage::ScreenWatch {
+        max_width: 1920,
+        monitor: 0,
+        view: 1,
+    };
+    client.send(watch.clone()).await;
+
+    let mut info = None;
+    let mut cursor = None;
+    let mut tiles = std::collections::HashSet::new();
+    let whole = |tiles: &std::collections::HashSet<(u16, u8)>| {
+        (0..6).all(|tile| tiles.contains(&(tile, 0)))
+    };
+    while !whole(&tiles) || cursor.is_none() {
+        match client.recv_message().await.expect("more of the picture") {
+            ServerMessage::ScreenInfo(said) => info = Some(said),
+            ServerMessage::ScreenCursor(said) => cursor = Some(said),
+            ServerMessage::ScreenTile(tile) => {
+                assert_eq!(tile.stream, info.expect("what it is comes first").stream);
+                assert!(tile.part < tile.parts);
+                assert_eq!(
+                    tile.part == 0,
+                    tile.data.starts_with(&[0xFF, 0xD8]),
+                    "a JPEG"
+                );
+                client
+                    .send(ClientMessage::ScreenAck {
+                        stream: tile.stream,
+                        highest: tile.seq,
+                        received: vec![1],
+                    })
+                    .await;
+                tiles.insert((tile.tile, tile.part));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    let info = info.unwrap();
+    assert_eq!((info.width, info.height, info.monitors), (400, 200, 1));
+    assert_eq!(cursor.unwrap().x, 16_465);
+
+    client
+        .send(ClientMessage::ScreenPointer {
+            monitor: 0,
+            x: 5,
+            y: 6,
+            action: PointerAction::Click(MouseButtonKind::Left),
+        })
+        .await;
+    assert_eq!(
+        server.wait_for_calls(3).await,
+        vec![
+            InputCall::PointerTo {
+                monitor: 0,
+                x: 5,
+                y: 6
+            },
+            InputCall::MouseButton(MouseButtonKind::Left, true),
+            InputCall::MouseButton(MouseButtonKind::Left, false),
+        ]
+    );
+
+    client.send(ClientMessage::ScreenStop).await;
+    while client.recv_quiet().await.is_some() {}
+    // The server also stops while somebody is watching.
+    client.send(watch).await;
+    assert!(client.recv_message().await.is_some());
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn somebody_who_is_not_paired_never_sees_the_screen() {
+    let server = TestServer::start(|c| c.pairing = PairingMode::Closed).await;
+    let mut stranger = Client::connect(&server).await;
+    assert_eq!(
+        stranger.handshake(server.public_key).await,
+        Handshake::Rejected
+    );
+    for message in [MSG_TYPE_SCREEN_WATCH, MSG_TYPE_SCREEN_POINTER] {
+        let packet = [WIRE_TRANSPORT, 0, 0, 0, 0, 0, 0, 0, 0, message, 0, 0, 0, 0];
+        stranger.socket.send(&packet).await.unwrap();
+    }
+    assert!(stranger.recv_quiet().await.is_none());
+    assert!(server.calls().is_empty());
 }
 
 #[tokio::test]

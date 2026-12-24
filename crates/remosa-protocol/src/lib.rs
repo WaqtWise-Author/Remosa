@@ -40,10 +40,17 @@ pub const MSG_TYPE_CLIPBOARD_SET: u8 = 0x0F;
 pub const MSG_TYPE_LAUNCH_ACTION: u8 = 0x10;
 pub const MSG_TYPE_NOW_PLAYING_Q: u8 = 0x11;
 pub const MSG_TYPE_HOST_INFO_Q: u8 = 0x12;
+pub const MSG_TYPE_SCREEN_WATCH: u8 = 0x13;
+pub const MSG_TYPE_SCREEN_STOP: u8 = 0x14;
+pub const MSG_TYPE_SCREEN_ACK: u8 = 0x15;
+pub const MSG_TYPE_SCREEN_POINTER: u8 = 0x16;
 
 pub const MSG_TYPE_CLIPBOARD_DATA: u8 = 0x80;
 pub const MSG_TYPE_NOW_PLAYING: u8 = 0x81;
 pub const MSG_TYPE_HOST_INFO: u8 = 0x82;
+pub const MSG_TYPE_SCREEN_INFO: u8 = 0x83;
+pub const MSG_TYPE_SCREEN_TILE: u8 = 0x84;
+pub const MSG_TYPE_SCREEN_CURSOR: u8 = 0x85;
 
 #[derive(Error, Debug, PartialEq, Eq)]
 pub enum ProtocolError {
@@ -180,6 +187,115 @@ pub mod capabilities {
     pub const NOW_PLAYING: u8 = 0x01;
     /// The server can read and write the clipboard.
     pub const CLIPBOARD: u8 = 0x02;
+    /// The server can show what is on its screen (`ScreenWatch`).
+    pub const SCREEN: u8 = 0x04;
+}
+
+/// What a pointer does once it is where a [`ClientMessage::ScreenPointer`] puts it. Both are in one message, so
+/// that a lost packet can never make a click land where the pointer was before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointerAction {
+    Move,
+    Press(MouseButtonKind),
+    Release(MouseButtonKind),
+    Click(MouseButtonKind),
+}
+
+impl PointerAction {
+    fn encode(self) -> [u8; 2] {
+        match self {
+            Self::Move => [0, 0],
+            Self::Press(button) => [1, button as u8],
+            Self::Release(button) => [2, button as u8],
+            Self::Click(button) => [3, button as u8],
+        }
+    }
+
+    fn decode(kind: u8, button: u8) -> Result<Self, ProtocolError> {
+        match kind {
+            0 => Ok(Self::Move),
+            1 => Ok(Self::Press(button.try_into()?)),
+            2 => Ok(Self::Release(button.try_into()?)),
+            3 => Ok(Self::Click(button.try_into()?)),
+            other => Err(ProtocolError::InvalidEnumValue(other)),
+        }
+    }
+}
+
+/// Most bytes of [`ClientMessage::ScreenAck::received`]: the latest 256 packets.
+pub const MAX_ACK_BYTES: usize = 32;
+
+/// Whether the screen can be seen, in [`ScreenInfo::state`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ScreenState {
+    Showing = 0,
+    /// Windows shows the page for the PIN or an administrator prompt, which programs may not see.
+    Locked = 1,
+    /// Another phone is watching.
+    Busy = 2,
+    /// It could not be read.
+    Unavailable = 3,
+}
+
+impl TryFrom<u8> for ScreenState {
+    type Error = ProtocolError;
+    fn try_from(val: u8) -> Result<Self, Self::Error> {
+        match val {
+            0 => Ok(Self::Showing),
+            1 => Ok(Self::Locked),
+            2 => Ok(Self::Busy),
+            3 => Ok(Self::Unavailable),
+            other => Err(ProtocolError::InvalidEnumValue(other)),
+        }
+    }
+}
+
+/// What is being shown. The picture is cut into squares of `tile` pixels, numbered row by row from the top left;
+/// those on the right and at the bottom are as large as what is left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenInfo {
+    /// Changes whenever the picture starts afresh (another monitor or size). Pieces of any other stream are old.
+    pub stream: u8,
+    pub state: ScreenState,
+    pub width: u16,
+    pub height: u16,
+    pub tile: u16,
+    pub monitor: u8,
+    pub monitors: u8,
+}
+
+/// One packet's worth of a tile's JPEG.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenTile {
+    pub stream: u8,
+    /// Numbers the packets of a stream, those sent again included. This is what is acknowledged.
+    pub seq: u32,
+    pub tile: u16,
+    /// Counts what the tile has shown, so that pieces of two pictures are never mixed.
+    pub version: u16,
+    pub part: u8,
+    pub parts: u8,
+    pub data: Vec<u8>,
+}
+
+/// Where the pointer is, in 65536ths of the monitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenCursor {
+    pub stream: u8,
+    pub visible: bool,
+    pub x: u16,
+    pub y: u16,
+}
+
+fn need(buf: &[u8], expected: usize) -> Result<(), ProtocolError> {
+    if buf.len() < expected {
+        return Err(ProtocolError::BufferTooShort {
+            expected,
+            actual: buf.len(),
+        });
+    }
+    Ok(())
 }
 
 /// The hardware address of a network card.
@@ -259,6 +375,29 @@ pub enum ClientMessage {
     LaunchAction(SystemAction),
     NowPlayingQuery,
     HostInfoQuery,
+    /// Show me the screen. Said again every second for as long as it is wanted.
+    ScreenWatch {
+        /// The widest picture that is of any use.
+        max_width: u16,
+        monitor: u8,
+        /// Any number that is not the last one asks for the whole picture afresh.
+        view: u8,
+    },
+    ScreenStop,
+    /// Which packets of the picture have arrived.
+    ScreenAck {
+        stream: u8,
+        highest: u32,
+        /// Bit `n` (the lowest of a byte first) says whether `highest - n` arrived.
+        received: Vec<u8>,
+    },
+    /// Puts the pointer somewhere on the picture, in 65536ths of the monitor, and does something there.
+    ScreenPointer {
+        monitor: u8,
+        x: u16,
+        y: u16,
+        action: PointerAction,
+    },
 }
 
 impl ClientMessage {
@@ -335,6 +474,39 @@ impl ClientMessage {
             }
             Self::HostInfoQuery => {
                 buf.put_u8(MSG_TYPE_HOST_INFO_Q);
+            }
+            Self::ScreenWatch {
+                max_width,
+                monitor,
+                view,
+            } => {
+                buf.put_u8(MSG_TYPE_SCREEN_WATCH);
+                buf.put_u16_le(*max_width);
+                buf.put_u8(*monitor);
+                buf.put_u8(*view);
+            }
+            Self::ScreenStop => buf.put_u8(MSG_TYPE_SCREEN_STOP),
+            Self::ScreenAck {
+                stream,
+                highest,
+                received,
+            } => {
+                buf.put_u8(MSG_TYPE_SCREEN_ACK);
+                buf.put_u8(*stream);
+                buf.put_u32_le(*highest);
+                buf.put_slice(&received[..received.len().min(MAX_ACK_BYTES)]);
+            }
+            Self::ScreenPointer {
+                monitor,
+                x,
+                y,
+                action,
+            } => {
+                buf.put_u8(MSG_TYPE_SCREEN_POINTER);
+                buf.put_u8(*monitor);
+                buf.put_u16_le(*x);
+                buf.put_u16_le(*y);
+                buf.put_slice(&action.encode());
             }
         }
         Ok(())
@@ -468,6 +640,32 @@ impl ClientMessage {
             }
             MSG_TYPE_NOW_PLAYING_Q => Ok(Self::NowPlayingQuery),
             MSG_TYPE_HOST_INFO_Q => Ok(Self::HostInfoQuery),
+            MSG_TYPE_SCREEN_WATCH => {
+                need(buf, 4)?;
+                Ok(Self::ScreenWatch {
+                    max_width: buf.get_u16_le(),
+                    monitor: buf.get_u8(),
+                    view: buf.get_u8(),
+                })
+            }
+            MSG_TYPE_SCREEN_STOP => Ok(Self::ScreenStop),
+            MSG_TYPE_SCREEN_ACK => {
+                need(buf, 5)?;
+                Ok(Self::ScreenAck {
+                    stream: buf.get_u8(),
+                    highest: buf.get_u32_le(),
+                    received: buf[..buf.len().min(MAX_ACK_BYTES)].to_vec(),
+                })
+            }
+            MSG_TYPE_SCREEN_POINTER => {
+                need(buf, 7)?;
+                Ok(Self::ScreenPointer {
+                    monitor: buf.get_u8(),
+                    x: buf.get_u16_le(),
+                    y: buf.get_u16_le(),
+                    action: PointerAction::decode(buf.get_u8(), buf.get_u8())?,
+                })
+            }
             other => Err(ProtocolError::UnknownMessageType(other)),
         }
     }
@@ -478,6 +676,9 @@ pub enum ServerMessage {
     ClipboardData(String),
     NowPlaying(NowPlayingState),
     HostInfo(HostInfo),
+    ScreenInfo(ScreenInfo),
+    ScreenTile(ScreenTile),
+    ScreenCursor(ScreenCursor),
 }
 
 impl ServerMessage {
@@ -553,6 +754,36 @@ impl ServerMessage {
                 for address in wake {
                     buf.put_slice(address);
                 }
+                Ok(())
+            }
+            Self::ScreenInfo(info) => {
+                buf.put_u8(MSG_TYPE_SCREEN_INFO);
+                buf.put_u8(info.stream);
+                buf.put_u8(info.state as u8);
+                buf.put_u16_le(info.width);
+                buf.put_u16_le(info.height);
+                buf.put_u16_le(info.tile);
+                buf.put_u8(info.monitor);
+                buf.put_u8(info.monitors);
+                Ok(())
+            }
+            Self::ScreenTile(tile) => {
+                buf.put_u8(MSG_TYPE_SCREEN_TILE);
+                buf.put_u8(tile.stream);
+                buf.put_u32_le(tile.seq);
+                buf.put_u16_le(tile.tile);
+                buf.put_u16_le(tile.version);
+                buf.put_u8(tile.part);
+                buf.put_u8(tile.parts);
+                buf.put_slice(&tile.data);
+                Ok(())
+            }
+            Self::ScreenCursor(cursor) => {
+                buf.put_u8(MSG_TYPE_SCREEN_CURSOR);
+                buf.put_u8(cursor.stream);
+                buf.put_u8(cursor.visible.into());
+                buf.put_u16_le(cursor.x);
+                buf.put_u16_le(cursor.y);
                 Ok(())
             }
         }
@@ -657,6 +888,39 @@ impl ServerMessage {
                     wake,
                 }))
             }
+            MSG_TYPE_SCREEN_INFO => {
+                need(buf, 10)?;
+                Ok(Self::ScreenInfo(ScreenInfo {
+                    stream: buf.get_u8(),
+                    state: buf.get_u8().try_into()?,
+                    width: buf.get_u16_le(),
+                    height: buf.get_u16_le(),
+                    tile: buf.get_u16_le(),
+                    monitor: buf.get_u8(),
+                    monitors: buf.get_u8(),
+                }))
+            }
+            MSG_TYPE_SCREEN_TILE => {
+                need(buf, 11)?;
+                Ok(Self::ScreenTile(ScreenTile {
+                    stream: buf.get_u8(),
+                    seq: buf.get_u32_le(),
+                    tile: buf.get_u16_le(),
+                    version: buf.get_u16_le(),
+                    part: buf.get_u8(),
+                    parts: buf.get_u8(),
+                    data: buf.to_vec(),
+                }))
+            }
+            MSG_TYPE_SCREEN_CURSOR => {
+                need(buf, 6)?;
+                Ok(Self::ScreenCursor(ScreenCursor {
+                    stream: buf.get_u8(),
+                    visible: buf.get_u8() != 0,
+                    x: buf.get_u16_le(),
+                    y: buf.get_u16_le(),
+                }))
+            }
             other => Err(ProtocolError::UnknownMessageType(other)),
         }
     }
@@ -665,6 +929,114 @@ impl ServerMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screen_messages_survive_the_trip_and_have_the_layout_the_app_reads() {
+        let sent = [
+            (
+                ClientMessage::ScreenWatch {
+                    max_width: 1920,
+                    monitor: 1,
+                    view: 9,
+                },
+                vec![0x13, 0x80, 0x07, 1, 9],
+            ),
+            (ClientMessage::ScreenStop, vec![0x14]),
+            (
+                ClientMessage::ScreenAck {
+                    stream: 3,
+                    highest: 0x0102_0304,
+                    received: vec![0xFF, 0x01],
+                },
+                vec![0x15, 3, 4, 3, 2, 1, 0xFF, 0x01],
+            ),
+            (
+                ClientMessage::ScreenPointer {
+                    monitor: 0,
+                    x: 0x1234,
+                    y: 0xABCD,
+                    action: PointerAction::Click(MouseButtonKind::Right),
+                },
+                vec![0x16, 0, 0x34, 0x12, 0xCD, 0xAB, 3, 1],
+            ),
+        ];
+        for (message, bytes) in sent {
+            let mut buf = BytesMut::new();
+            message.encode(&mut buf).unwrap();
+            assert_eq!(buf[..], bytes[..]);
+            assert_eq!(ClientMessage::decode(&buf).unwrap(), message);
+        }
+
+        let answered = [
+            (
+                ServerMessage::ScreenInfo(ScreenInfo {
+                    stream: 7,
+                    state: ScreenState::Locked,
+                    width: 1920,
+                    height: 1080,
+                    tile: 192,
+                    monitor: 1,
+                    monitors: 2,
+                }),
+                vec![0x83, 7, 1, 0x80, 0x07, 0x38, 0x04, 192, 0, 1, 2],
+            ),
+            (
+                ServerMessage::ScreenTile(ScreenTile {
+                    stream: 7,
+                    seq: 0x0102_0304,
+                    tile: 0x0506,
+                    version: 0x0708,
+                    part: 9,
+                    parts: 10,
+                    data: vec![0xFF, 0xD8],
+                }),
+                vec![0x84, 7, 4, 3, 2, 1, 6, 5, 8, 7, 9, 10, 0xFF, 0xD8],
+            ),
+            (
+                ServerMessage::ScreenCursor(ScreenCursor {
+                    stream: 7,
+                    visible: true,
+                    x: 0x1234,
+                    y: 0xABCD,
+                }),
+                vec![0x85, 7, 1, 0x34, 0x12, 0xCD, 0xAB],
+            ),
+        ];
+        for (message, bytes) in answered {
+            let mut buf = BytesMut::new();
+            message.encode(&mut buf).unwrap();
+            assert_eq!(buf[..], bytes[..]);
+            assert_eq!(ServerMessage::decode(&buf).unwrap(), message);
+        }
+    }
+
+    #[test]
+    fn screen_messages_that_are_cut_short_or_senseless_are_refused() {
+        for whole in [
+            vec![0x13, 1, 2, 3, 4],
+            vec![0x15, 1, 2, 3, 4, 5],
+            vec![0x16, 0, 1, 2, 3, 4, 3, 1],
+        ] {
+            assert!(ClientMessage::decode(&whole).is_ok());
+            for cut in 1..whole.len() {
+                assert!(
+                    ClientMessage::decode(&whole[..cut]).is_err(),
+                    "{whole:?} {cut}"
+                );
+            }
+        }
+        assert!(ClientMessage::decode(&[0x16, 0, 1, 2, 3, 4, 9, 0]).is_err());
+        assert!(ClientMessage::decode(&[0x16, 0, 1, 2, 3, 4, 1, 9]).is_err());
+        assert!(ServerMessage::decode(&[0x83, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
+        // However long an acknowledgement claims to be, only so much of it is kept.
+        let mut long = vec![0x15, 1, 2, 3, 4, 5];
+        long.extend([0xFF; 500]);
+        let ClientMessage::ScreenAck { received, .. } = ClientMessage::decode(&long).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(received.len(), MAX_ACK_BYTES);
+    }
 
     #[test]
     fn test_mouse_move_roundtrip() {

@@ -20,6 +20,11 @@ pub fn may_type(message: &ClientMessage) -> bool {
         | ClientMessage::ClipboardGet
         | ClientMessage::ClipboardSet(_)
         | ClientMessage::NowPlayingQuery
+        // What is pointed at is the picture, which never shows the sign-in page.
+        | ClientMessage::ScreenPointer { .. }
+        | ClientMessage::ScreenWatch { .. }
+        | ClientMessage::ScreenStop
+        | ClientMessage::ScreenAck { .. }
         | ClientMessage::HostInfoQuery => false,
     }
 }

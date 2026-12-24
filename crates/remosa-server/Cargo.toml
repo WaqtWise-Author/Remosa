@@ -31,5 +31,9 @@ base64.workspace = true
 # QR codes for the terminal. No image support is wanted, only the matrix of modules.
 qrcode = { version = "0.14", default-features = false }
 
+# The pieces of the screen's picture.
+jpeg-encoder = { version = "0.7", features = ["simd"] }
+
 [dev-dependencies]
+jpeg-decoder = { version = "0.3", default-features = false }
 rand.workspace = true

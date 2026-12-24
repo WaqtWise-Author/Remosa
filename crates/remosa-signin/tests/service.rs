@@ -232,6 +232,7 @@ impl InputBackend for Desk {
     }
     on_the_desk! {
         mouse_move(dx: i16, dy: i16);
+        pointer_to(monitor: u8, x: u16, y: u16);
         mouse_button(button: MouseButtonKind, pressed: bool);
         scroll(delta: i16);
         key(usage: u16, mods: u8, pressed: bool);
