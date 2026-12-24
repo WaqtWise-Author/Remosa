@@ -369,7 +369,8 @@ class ConnectionManagerTest {
         val pc = server()
         build(listOf(pairedDevice(pc)))
         discovery.found(announced(pc), DiscoveredServer("Stranger", "10.0.0.9", 27631, randomKey(), 0))
-        await(what = "the merged list") { manager.devices.value.size == 2 }
+        // Until the paired PCs have been read, what discovery sees is a list of two as well.
+        await(what = "the merged list") { manager.devices.value.let { list -> list.size == 2 && list.any { it.paired } } }
         val byName = manager.devices.value.associateBy { it.name }
         assertTrue(byName.getValue("Test-PC").paired && byName.getValue("Test-PC").online)
         assertTrue(!byName.getValue("Stranger").paired)
