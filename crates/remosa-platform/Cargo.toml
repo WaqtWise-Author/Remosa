@@ -13,7 +13,7 @@ remosa-protocol = { path = "../remosa-protocol" }
 thiserror.workspace = true
 tracing.workspace = true
 arboard.workspace = true
-if-addrs = "0.15"
+if-addrs = "0.16"
 dirs = "7"
 windows-sys = { version = "0.61", features = [
     "Win32_UI_Input_KeyboardAndMouse",

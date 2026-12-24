@@ -5,6 +5,7 @@
 
 use super::{Command, Commands, Handle, Menu};
 use crate::icon;
+use std::sync::Arc;
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tray_icon::menu::{CheckMenuItem, Menu as NativeMenu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -31,9 +32,9 @@ pub fn run(
     let event_loop = EventLoopBuilder::<Wake>::with_user_event().build();
     // The tray's own events arrive on other threads; each wakes the loop.
     let proxy = event_loop.create_proxy();
-    MenuEvent::set_event_handler(Some(move |event| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event| {
         let _ = proxy.send_event(Wake::Menu(event));
-    }));
+    })));
     let proxy = event_loop.create_proxy();
     TrayIconEvent::set_event_handler(Some(move |event| {
         let _ = proxy.send_event(Wake::Click(event));
