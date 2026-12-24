@@ -877,9 +877,11 @@ impl ServerMessage {
                 // Earlier servers stop here. A list that was cut short is read as far as it goes.
                 let count = if buf.is_empty() { 0 } else { buf.get_u8() };
                 let wake = buf
-                    .chunks_exact(size_of::<MacAddress>())
+                    .as_chunks::<{ size_of::<MacAddress>() }>()
+                    .0
+                    .iter()
                     .take(usize::from(count).min(MAX_WAKE_ADDRESSES))
-                    .map(|address| address.try_into().expect("chunks are of that size"))
+                    .copied()
                     .collect();
                 Ok(Self::HostInfo(HostInfo {
                     os,

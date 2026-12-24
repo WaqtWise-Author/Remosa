@@ -116,25 +116,25 @@ impl Layout {
                 if narrow.0 != row {
                     narrow.0 = row;
                     let line = &pixels[row * stride..(row + 1) * stride];
-                    for ((first, weights), out) in columns.iter().zip(narrow.1.chunks_exact_mut(3))
+                    for ((first, weights), out) in
+                        columns.iter().zip(narrow.1.as_chunks_mut::<3>().0)
                     {
                         let mut colour = [0u32; 3];
-                        let source = line[first * BYTES..].chunks_exact(BYTES);
+                        let source = line[first * BYTES..].as_chunks::<BYTES>().0;
                         for (weight, pixel) in weights.iter().zip(source) {
                             for (sum, &part) in colour.iter_mut().zip(pixel) {
                                 *sum += weight * u32::from(part);
                             }
                         }
-                        out.copy_from_slice(&colour.map(|sum| sum >> 4));
+                        *out = colour.map(|sum| sum >> 4);
                     }
                 }
                 for (sum, part) in sum.iter_mut().zip(&narrow.1) {
                     *sum += weight * part;
                 }
             }
-            for colour in sum.chunks_exact(3) {
-                let [blue, green, red] =
-                    [colour[0], colour[1], colour[2]].map(|sum| ((sum + (1 << 19)) >> 20) as u8);
+            for colour in sum.as_chunks::<3>().0 {
+                let [blue, green, red] = colour.map(|sum| ((sum + (1 << 19)) >> 20) as u8);
                 out.extend([blue, green, red, 0]);
             }
         }

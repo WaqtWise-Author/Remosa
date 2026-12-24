@@ -9,7 +9,6 @@ license.workspace = true
 publish = false
 
 [dependencies]
-remosa-protocol = { path = "../remosa-protocol" }
 thiserror.workspace = true
 tracing.workspace = true
 serde.workspace = true
@@ -20,3 +19,6 @@ ring = "0.17"
 base64.workspace = true
 # Talks HTTPS to GitHub, and nothing else: no cookies, no proxies of its own beyond the environment's.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+remosa-protocol = { path = "../remosa-protocol" }
