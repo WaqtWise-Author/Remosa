@@ -97,7 +97,7 @@ object Fixtures {
 
     /** A PC with everything this version can use. */
     fun remoteWithEverything(connection: ConnectionState = connectedToDesk) = remoteWithScreen(connection).let {
-        it.copy(hostInfo = it.hostInfo.copy(capabilities = it.hostInfo.capabilities.copy(closeWindow = true, files = true)))
+        it.copy(hostInfo = it.hostInfo.copy(capabilities = it.hostInfo.capabilities.copy(closeWindow = true, files = true, power = true, hibernate = true)))
     }
 
     private const val MB = 1024L * 1024

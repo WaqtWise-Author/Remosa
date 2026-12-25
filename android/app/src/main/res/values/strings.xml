@@ -319,6 +319,16 @@
     <string name="action_file_manager">Explorer</string>
     <string name="action_browser">Browser</string>
     <string name="action_lock">Lock screen</string>
+    <string name="power_section">Power</string>
+    <string name="power_sleep">Sleep</string>
+    <string name="power_hibernate">Hibernate</string>
+    <string name="power_restart">Restart</string>
+    <string name="power_shut_down">Shut down</string>
+    <string name="power_restart_title">Restart %1$s?</string>
+    <string name="power_shut_down_title">Shut down %1$s?</string>
+    <string name="power_unsaved">Save your work first. A program with something unsaved can hold it up until you answer on the PC.</string>
+    <string name="power_hibernate_off_title">Hibernation is off on this PC</string>
+    <string name="power_hibernate_off_body">To turn it on, open Terminal on the PC as administrator, run “powercfg /hibernate on”, and connect again.</string>
 
     <!-- Notices -->
     <plurals name="notice_untypeable">

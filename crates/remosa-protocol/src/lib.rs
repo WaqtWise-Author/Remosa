@@ -148,6 +148,11 @@ pub enum SystemAction {
     Screenshot = 0x05,
     /// Closes the video player if it is open, else the window in front.
     CloseWindow = 0x06,
+    Sleep = 0x07,
+    /// Only where the server offers [`capabilities::HIBERNATE`].
+    Hibernate = 0x08,
+    Restart = 0x09,
+    ShutDown = 0x0A,
 }
 
 impl TryFrom<u8> for SystemAction {
@@ -161,6 +166,10 @@ impl TryFrom<u8> for SystemAction {
             0x04 => Ok(Self::TaskManager),
             0x05 => Ok(Self::Screenshot),
             0x06 => Ok(Self::CloseWindow),
+            0x07 => Ok(Self::Sleep),
+            0x08 => Ok(Self::Hibernate),
+            0x09 => Ok(Self::Restart),
+            0x0A => Ok(Self::ShutDown),
             other => Err(ProtocolError::InvalidEnumValue(other)),
         }
     }
@@ -201,6 +210,10 @@ pub mod capabilities {
     pub const FILES: u8 = 0x08;
     /// It knows [`SystemAction::CloseWindow`](super::SystemAction::CloseWindow).
     pub const CLOSE_WINDOW: u8 = 0x10;
+    /// It can be put to sleep, restarted and shut down.
+    pub const POWER: u8 = 0x20;
+    /// It can hibernate too: Windows has that switched on.
+    pub const HIBERNATE: u8 = 0x40;
 }
 
 /// What a pointer does once it is where a [`ClientMessage::ScreenPointer`] puts it. Both are in one message, so
@@ -1188,6 +1201,22 @@ mod tests {
             (
                 ClientMessage::LaunchAction(SystemAction::CloseWindow),
                 vec![0x10, 6],
+            ),
+            (
+                ClientMessage::LaunchAction(SystemAction::Sleep),
+                vec![0x10, 7],
+            ),
+            (
+                ClientMessage::LaunchAction(SystemAction::Hibernate),
+                vec![0x10, 8],
+            ),
+            (
+                ClientMessage::LaunchAction(SystemAction::Restart),
+                vec![0x10, 9],
+            ),
+            (
+                ClientMessage::LaunchAction(SystemAction::ShutDown),
+                vec![0x10, 10],
             ),
         ];
         for (message, bytes) in sent {

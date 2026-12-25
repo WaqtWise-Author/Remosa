@@ -72,6 +72,12 @@ The Keys tab is mostly about how it behaves with the phone's own keyboard, which
 - [ ] Volume up and down repeat while held. Mute works.
 - [ ] *Show desktop*, *Task view*, *Screenshot*, *Browser*, *Files* and *Lock screen* each do what their name says.
 
+- [ ] Commands → *Power* (save everything first): *Sleep* and *Hibernate* do it at once, *Restart* and *Shut down* after a question. Each time the Remote says that the PC is asleep or off, and does not go back to connecting while Windows is ending.
+- [ ] After each of the four, **Wake** brings the PC back (after *Restart* it comes back by itself). After *Hibernate* and *Shut down* it depends on the PC.
+- [ ] *Shut down* with an unsaved document open in Notepad or Word: nothing is lost, and the phone connects again if the PC stays on.
+- [ ] *Shut down* and *Sleep* with the PC locked.
+- [ ] With hibernation off (`powercfg /hibernate off`), *Hibernate* says how to turn it on.
+
 ## Staying connected
 
 - [ ] Switch the phone's Wi-Fi off and on: the app shows *Reconnecting* and recovers without help.

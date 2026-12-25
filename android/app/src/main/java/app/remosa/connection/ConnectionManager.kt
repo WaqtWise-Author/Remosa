@@ -100,7 +100,12 @@ class ConnectionManager internal constructor(
 ) {
 
     /** How long to go on trying to wake a PC. Waking from sleep takes seconds; starting up takes a minute or more. */
-    data class WakeTiming(val everyMs: Long = 1_500, val giveUpAfterMs: Long = 90_000)
+    data class WakeTiming(
+        val everyMs: Long = 1_500,
+        val giveUpAfterMs: Long = 90_000,
+        /** How long Windows may take to end after it was asked to. What is heard of it until then does not count. */
+        val endingTakesMs: Long = 15_000,
+    )
 
     private val settings = SettingsRepository(app)
     private val hid = HidController(app)
@@ -666,7 +671,13 @@ class ConnectionManager internal constructor(
         if (active && supported && connected) nowPlaying.start() else nowPlaying.stop()
     }
 
-    fun dispatch(event: InputEvent) = activeDispatcher.dispatch(event)
+    fun dispatch(event: InputEvent) {
+        if (event is InputEvent.LaunchAction && event.action in ENDS_WINDOWS) endedAtMs = System.nanoTime() / 1_000_000
+        activeDispatcher.dispatch(event)
+    }
+
+    /** When the person last restarted or shut down a PC from here. */
+    @Volatile private var endedAtMs: Long? = null
 
     fun pushClipboardToPc() {
         _notices.tryEmit(
@@ -754,7 +765,8 @@ class ConnectionManager internal constructor(
             combine(wifi.connectionState, discovery.servers, ::Pair).collect { (state, servers) ->
                 if (state !is ConnectionState.Failed || state.reason !in COMES_BACK || userDisconnected) return@collect
                 if (_activeTransport.value != ConnectionState.Transport.WIFI) return@collect
-                val heard = servers.firstOrNull { it.publicKey == _activeId.value && it.lastSeenMs >= wifi.failedAtMs } ?: return@collect
+                val since = maxOf(wifi.failedAtMs, endedAtMs?.plus(wakeTiming.endingTakesMs) ?: Long.MIN_VALUE)
+                val heard = servers.firstOrNull { it.publicKey == _activeId.value && it.lastSeenMs >= since } ?: return@collect
                 val entry = devices.value.firstOrNull { it.id == _activeId.value } ?: return@collect
                 contact(entry.copy(host = heard.host, port = heard.port, online = true))
             }
@@ -794,6 +806,8 @@ class ConnectionManager internal constructor(
     companion object {
         private const val TAG = "ConnectionManager"
         private const val OS_WAIT_MS = 4_000L
+
+        private val ENDS_WINDOWS = setOf(InputEvent.SystemAction.RESTART, InputEvent.SystemAction.SHUT_DOWN)
 
         /** The ways of losing a PC after which it is worth listening for it. */
         private val COMES_BACK = setOf(FailureReason.ASLEEP, FailureReason.CONNECTION_LOST)

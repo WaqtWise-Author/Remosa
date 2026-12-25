@@ -5,7 +5,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -90,6 +92,7 @@ class RemoteScreenTest {
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.activate() {
         val click = fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action
         compose.runOnUiThread { click?.invoke() }
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         compose.settle()
     }
 
@@ -584,6 +587,53 @@ class RemoteScreenTest {
         compose.onNodeWithText(string(R.string.action_lock)).assertExists()
         compose.onNodeWithText(string(R.string.action_browser)).assertDoesNotExist()
         compose.onNodeWithText(string(R.string.action_file_manager)).assertExists()
+    }
+
+    private fun asked(action: InputEvent.SystemAction) = sent.contains(InputEvent.LaunchAction(action))
+
+    @Test
+    fun `the PC sleeps and hibernates at one tap`() {
+        show(Fixtures.remoteWithEverything())
+        openTab(R.string.remote_mode_commands)
+        compose.onNodeWithText(string(R.string.power_sleep)).activate()
+        assertTrue(asked(InputEvent.SystemAction.SLEEP))
+        compose.onNodeWithText(string(R.string.power_hibernate)).activate()
+        assertTrue(asked(InputEvent.SystemAction.HIBERNATE))
+    }
+
+    @Test
+    fun `restarting and shutting down are asked about first`() {
+        show(Fixtures.remoteWithEverything())
+        openTab(R.string.remote_mode_commands)
+        compose.onNodeWithText(string(R.string.power_shut_down)).activate()
+        compose.onNodeWithText(string(R.string.power_shut_down_title, "Desk PC")).assertExists()
+        assertTrue(sent.isEmpty())
+        compose.onNodeWithText(string(R.string.action_cancel)).activate()
+        assertTrue(sent.isEmpty())
+
+        compose.onNodeWithText(string(R.string.power_restart)).activate()
+        compose.onNodeWithText(string(R.string.power_restart_title, "Desk PC")).assertExists()
+        compose.onNode(hasText(string(R.string.power_restart)) and hasAnyAncestor(isDialog())).activate()
+        assertEquals(listOf<InputEvent>(InputEvent.LaunchAction(InputEvent.SystemAction.RESTART)), sent)
+        compose.onNodeWithText(string(R.string.power_restart_title, "Desk PC")).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hibernation that is off in Windows says how to switch it on`() {
+        val pc = Fixtures.remoteWithEverything()
+        show(pc.copy(hostInfo = pc.hostInfo.copy(capabilities = pc.hostInfo.capabilities.copy(hibernate = false))))
+        openTab(R.string.remote_mode_commands)
+        compose.onNodeWithText(string(R.string.power_hibernate)).activate()
+        compose.onNodeWithText(string(R.string.power_hibernate_off_title)).assertExists()
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun `an older PC has no power buttons`() {
+        show(Fixtures.remoteWithScreen())
+        openTab(R.string.remote_mode_commands)
+        compose.onNodeWithText(string(R.string.power_shut_down)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.power_sleep)).assertDoesNotExist()
     }
 
     @Test

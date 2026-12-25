@@ -71,7 +71,7 @@ class ConnectionManagerTest {
         discovery = FakeDiscovery()
         manager = ConnectionManager(
             app, store, discovery, LanNetworks(app), quick, localNetworks = localNetworks,
-            wakeTiming = ConnectionManager.WakeTiming(everyMs = 60, giveUpAfterMs = 1_200),
+            wakeTiming = ConnectionManager.WakeTiming(everyMs = 60, giveUpAfterMs = 1_200, endingTakesMs = 1_500),
             sendWakeUp = { addresses, destinations -> wakeUps += addresses to destinations; onWakeUp() },
         )
         settle()
@@ -507,6 +507,26 @@ class ConnectionManagerTest {
         discovery.found(old)
         quietly()
         assertEquals(1, pc.handshakes.get())
+        discovery.found(announced(pc))
+        awaitConnected()
+    }
+
+    @Test
+    fun `a PC that the person shut down is not called back while Windows is still ending`() {
+        val pc = server()
+        build(listOf(pairedDevice(pc)))
+        manager.connect(entryFor(pc, paired = true, key = pc.publicKeyBase64))
+        awaitConnected()
+        manager.dispatch(InputEvent.LaunchAction(InputEvent.SystemAction.SHUT_DOWN))
+        val pressed = System.nanoTime()
+        Thread.sleep(20)
+        pc.broadcast(byteArrayOf(0x86.toByte()))
+        await(what = "the goodbye") { failure() == FailureReason.ASLEEP }
+        // The sign-in screen's service can be heard for a moment between the end of the session and that of Windows.
+        discovery.found(announced(pc))
+        quietly()
+        assertEquals(1, pc.handshakes.get())
+        while (System.nanoTime() - pressed < 1_600_000_000) Thread.sleep(10)
         discovery.found(announced(pc))
         awaitConnected()
     }

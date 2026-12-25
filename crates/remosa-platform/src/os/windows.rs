@@ -4,6 +4,7 @@ use super::close;
 use super::desktop::{self, Reach};
 use super::windows_plan::{plan_sign_in_text, plan_text, TextStroke};
 use crate::backend::{InputBackend, PlatformError, Result};
+use crate::ending;
 use crate::keymap::modifier_usages;
 use remosa_protocol::{MediaAction, MouseButtonKind, SystemAction, VolumeDirection};
 use std::mem::size_of;
@@ -209,6 +210,18 @@ impl Default for WindowsInput {
     }
 }
 
+/// Runs what may not return before the computer has slept, so that input is not held up until then.
+fn on_its_own(name: &'static str, run: fn() -> std::io::Result<()>) -> Result<()> {
+    std::thread::Builder::new()
+        .name(format!("remosa-{name}"))
+        .spawn(move || {
+            if let Err(error) = run() {
+                tracing::warn!("this computer did not {name}: {error}");
+            }
+        })?;
+    Ok(())
+}
+
 impl InputBackend for WindowsInput {
     fn name(&self) -> &'static str {
         "Windows SendInput"
@@ -347,6 +360,10 @@ impl InputBackend for WindowsInput {
                 send_chord(self.reach, &[VK_LWIN, VK_LSHIFT, b'S' as u16], "screenshot")
             }
             SystemAction::CloseWindow => close::front(),
+            SystemAction::Sleep => on_its_own("sleep", ending::sleep),
+            SystemAction::Hibernate => on_its_own("hibernate", ending::hibernate),
+            SystemAction::Restart => Ok(ending::restart()?),
+            SystemAction::ShutDown => Ok(ending::shut_down()?),
             SystemAction::Browser => {
                 std::process::Command::new("explorer")
                     .arg("https://")

@@ -65,6 +65,8 @@ data class RemoteUiState(
     val filesAvailable: Boolean get() = overWifi && hostInfo.capabilities.files
     /** Whether the PC can close the player or the window in front. */
     val canCloseWindow: Boolean get() = overWifi && hostInfo.capabilities.closeWindow
+    /** Whether the PC can be put to sleep, restarted and shut down from here. */
+    val powerAvailable: Boolean get() = overWifi && hostInfo.capabilities.power
     val overWifi: Boolean get() = transport == ConnectionState.Transport.WIFI
 
     /** Whether the phone and PC can swap clipboard text: needs Wi-Fi, the setting, and a server that supports it. */

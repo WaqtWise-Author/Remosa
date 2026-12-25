@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
@@ -25,9 +27,11 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Redo
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Search
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import app.remosa.R
 import app.remosa.core.host.HostProfile
 import app.remosa.core.host.ShortcutId
+import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.InputEvent
 import app.remosa.core.input.KeyboardSession
 import app.remosa.ui.components.SectionHeader
@@ -100,6 +106,17 @@ fun CommandsTab(
     }
     val pc = systemActions(state).map { Command(it.icon, stringResource(it.label), null) { actions.send(it.event) } }
 
+    var question by remember { mutableStateOf<PowerQuestion?>(null) }
+    fun launch(action: InputEvent.SystemAction) = actions.send(InputEvent.LaunchAction(action))
+    val power = listOf(
+        Command(Icons.Rounded.Bedtime, stringResource(R.string.power_sleep), null) { launch(InputEvent.SystemAction.SLEEP) },
+        Command(Icons.Rounded.AcUnit, stringResource(R.string.power_hibernate), null) {
+            if (state.hostInfo.capabilities.hibernate) launch(InputEvent.SystemAction.HIBERNATE) else question = PowerQuestion.HIBERNATION_OFF
+        },
+        Command(Icons.Rounded.RestartAlt, stringResource(R.string.power_restart), null) { question = PowerQuestion.RESTART },
+        Command(Icons.Rounded.PowerSettingsNew, stringResource(R.string.power_shut_down), null) { question = PowerQuestion.SHUT_DOWN },
+    )
+
     BoxWithConstraints(modifier.fillMaxSize()) {
         val columns = when {
             maxWidth > 600.dp -> 4
@@ -130,9 +147,21 @@ fun CommandsTab(
             Tiles(shortcuts, columns, haptics)
             SectionHeader(stringResource(R.string.media_system), horizontalPadding = 0.dp)
             Tiles(pc, columns, haptics)
+            if (state.powerAvailable) {
+                SectionHeader(stringResource(R.string.power_section), horizontalPadding = 0.dp)
+                Tiles(power, columns, haptics)
+            }
         }
     }
 
+    question?.let { asked ->
+        PowerDialog(
+            asked,
+            pc = (state.connection as? ConnectionState.Connected)?.deviceName.orEmpty(),
+            onYes = { asked.action?.let(::launch) },
+            onDismiss = { question = null },
+        )
+    }
     if (choosing) ShortcutsSheet(state.preferences.shortcuts, actions::showShortcut, onDismiss = { choosing = false })
 }
 
@@ -196,6 +225,30 @@ private fun systemActions(state: RemoteUiState): List<SystemActionItem> = buildL
     offer(Icons.Rounded.Folder, InputEvent.SystemAction.FILE_MANAGER, R.string.action_file_manager)
     offer(Icons.Rounded.Public, InputEvent.SystemAction.BROWSER, R.string.action_browser)
     add(SystemActionItem(Icons.Rounded.Lock, InputEvent.LockScreen, R.string.action_lock))
+}
+
+// ── Power ────────────────────────────────────────────────────────────
+
+/** What is asked, or said, before the PC is switched off. */
+private enum class PowerQuestion(val action: InputEvent.SystemAction?, @StringRes val title: Int, @StringRes val body: Int, @StringRes val yes: Int) {
+    RESTART(InputEvent.SystemAction.RESTART, R.string.power_restart_title, R.string.power_unsaved, R.string.power_restart),
+    SHUT_DOWN(InputEvent.SystemAction.SHUT_DOWN, R.string.power_shut_down_title, R.string.power_unsaved, R.string.power_shut_down),
+    HIBERNATION_OFF(null, R.string.power_hibernate_off_title, R.string.power_hibernate_off_body, R.string.action_close),
+}
+
+@Composable
+private fun PowerDialog(question: PowerQuestion, pc: String, onYes: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(question.title, pc)) },
+        text = { Text(stringResource(question.body)) },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); onYes() }) { Text(stringResource(question.yes)) }
+        },
+        dismissButton = {
+            if (question.action != null) TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
 }
 
 // ── Shortcuts and clipboard ──────────────────────────────────────────

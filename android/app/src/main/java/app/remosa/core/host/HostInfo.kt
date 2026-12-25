@@ -20,6 +20,10 @@ data class HostCapabilities(
     val files: Boolean = false,
     /** The PC closes the player or the window in front, and leaves the desktop alone. */
     val closeWindow: Boolean = false,
+    /** The PC can be put to sleep, restarted and shut down. */
+    val power: Boolean = false,
+    /** It can hibernate too: Windows has that switched on. */
+    val hibernate: Boolean = false,
 )
 
 /** What the server told the phone about itself. */
@@ -45,8 +49,7 @@ data class HostInfo(
  *    `[count: u8]{[6 bytes: a network card's address]}`, which older servers leave out
  *
  * Capability bits: `0x01` now-playing, `0x02` clipboard, `0x04` screen, `0x08` files, `0x10` close
- * window. Trailing bytes a newer
- * server may append are ignored, and an unrecognised OS byte decodes as
+ * window, `0x20` power, `0x40` hibernate. Trailing bytes a newer server may append are ignored, and an unrecognised OS byte decodes as
  * [HostOs.UNKNOWN], so a newer server never breaks an older app.
  */
 object HostInfoCodec {
@@ -59,6 +62,8 @@ object HostInfoCodec {
     private const val CAP_SCREEN = 0x04
     private const val CAP_FILES = 0x08
     private const val CAP_CLOSE_WINDOW = 0x10
+    private const val CAP_POWER = 0x20
+    private const val CAP_HIBERNATE = 0x40
     private const val CARD_LENGTH = 6
     private const val MAX_CARDS = 4
 
@@ -79,6 +84,8 @@ object HostInfoCodec {
                 screen = caps and CAP_SCREEN != 0,
                 files = caps and CAP_FILES != 0,
                 closeWindow = caps and CAP_CLOSE_WINDOW != 0,
+                power = caps and CAP_POWER != 0,
+                hibernate = caps and CAP_HIBERNATE != 0,
             ),
             version = version,
             wakeAddresses = parseCards(buf, len),

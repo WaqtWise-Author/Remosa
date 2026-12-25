@@ -70,6 +70,10 @@ object HostProfile {
             InputEvent.SystemAction.BROWSER -> null
             // Alt+F4 on the desktop asks to shut the PC down, and key presses cannot tell what is in front.
             InputEvent.SystemAction.CLOSE_WINDOW -> null
+            // Windows has none that does these at once.
+            InputEvent.SystemAction.SLEEP, InputEvent.SystemAction.HIBERNATE,
+            InputEvent.SystemAction.RESTART, InputEvent.SystemAction.SHUT_DOWN,
+            -> null
         }
     }
 

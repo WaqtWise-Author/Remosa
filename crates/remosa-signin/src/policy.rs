@@ -77,6 +77,7 @@ mod tests {
             ClientMessage::LaunchAction(SystemAction::Browser),
             ClientMessage::LaunchAction(SystemAction::TaskManager),
             ClientMessage::LaunchAction(SystemAction::CloseWindow),
+            ClientMessage::LaunchAction(SystemAction::ShutDown),
             ClientMessage::FilesList {
                 request: 0,
                 offset: 0,

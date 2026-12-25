@@ -24,8 +24,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import app.remosa.connection.BluetoothAvailability
 import app.remosa.connection.PairingUiState
 import app.remosa.core.input.ConnectionState
@@ -107,6 +110,8 @@ class ScreenshotTest {
         dark: Boolean = false,
         accent: AccentColor = AccentColor.ORANGE,
         interact: () -> Unit = {},
+        /** With the dialog that is open over the page. */
+        wholeScreen: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         compose.setContent {
@@ -117,7 +122,8 @@ class ScreenshotTest {
         compose.mainClock.advanceTimeBy(1_500)
         interact()
         compose.mainClock.advanceTimeBy(1_500)
-        compose.onRoot().captureRoboImage("build/screenshots/$name.png")
+        val file = "build/screenshots/$name.png"
+        if (wholeScreen) captureScreenRoboImage(file) else compose.onRoot().captureRoboImage(file)
     }
 
     private fun openTab(label: String) = { compose.onNodeWithText(label).performClick(); Unit }
@@ -293,6 +299,26 @@ class ScreenshotTest {
     fun remote_large_letters() = shot("remote-large-letters", interact = openTab("Commands"), content = remote(Fixtures.remoteWithEverything()))
 
     @Test fun remote_commands() = shot("remote-commands", interact = openTab("Commands"), content = remote(Fixtures.remoteWithEverything()))
+
+    /** Down to the end of the Commands page. */
+    private fun toPower() {
+        openTab("Commands")()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(2_000)
+    }
+
+    @Test fun remote_commands_power() = shot("remote-commands-power", interact = ::toPower, content = remote(Fixtures.remoteWithEverything()))
+
+    @Test fun remote_commands_shut_down() = shot(
+        "remote-commands-shut-down",
+        interact = {
+            toPower()
+            compose.onNodeWithText("Shut down").performClick()
+        },
+        wholeScreen = true,
+        content = remote(Fixtures.remoteWithEverything()),
+    )
 
     @Test @Config(qualifiers = PHONE_LANDSCAPE)
     fun remote_commands_landscape() = shot("remote-commands-landscape", interact = openTab("Commands"), content = remote(Fixtures.remoteWithEverything()))

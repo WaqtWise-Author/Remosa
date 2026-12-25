@@ -2,6 +2,12 @@
 
 All notable changes are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com), and the project uses [Semantic Versioning](https://semver.org). The Android app, the desktop app and server and the git tag share one version number.
 
+## [Unreleased]
+
+### Added
+
+- **Sleep, Hibernate, Restart and Shut down**, at the end of the Commands page, on Wi-Fi. Restarting and shutting down are asked about first, and never close a program that has something unsaved by force. The phone is told before the PC goes, so it stops calling it and offers **Wake**. If hibernation is off in Windows, the button says how to turn it on.
+
 ## [2.3.0] - 2026-12-24
 
 ### Added

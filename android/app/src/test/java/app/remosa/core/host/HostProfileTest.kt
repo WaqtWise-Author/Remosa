@@ -68,6 +68,8 @@ class HostProfileTest {
         assertEquals(HostCapabilities(clipboard = false, screen = true), caps(0x04))
         assertEquals(HostCapabilities(clipboard = false, files = true), caps(0x08))
         assertEquals(HostCapabilities(clipboard = false, closeWindow = true), caps(0x10))
+        assertEquals(HostCapabilities(clipboard = false, power = true), caps(0x20))
+        assertEquals(HostCapabilities(clipboard = false, power = true, hibernate = true), caps(0x60))
     }
 
     @Test
@@ -142,10 +144,10 @@ class HostProfileTest {
 
     @Test
     fun `there is a shortcut for every action that Windows has one for`() {
+        val onlyThePcItself = setOf("BROWSER", "CLOSE_WINDOW", "SLEEP", "HIBERNATE", "RESTART", "SHUT_DOWN")
         for (action in InputEvent.SystemAction.values()) {
             val chord = HostProfile.systemChord(action)
-            // Closing the player rather than whatever is in front is something only the PC itself can do.
-            if (action == InputEvent.SystemAction.BROWSER || action == InputEvent.SystemAction.CLOSE_WINDOW) assertNull(chord) else assertTrue("$action", chord != null)
+            if (action.name in onlyThePcItself) assertNull("$action", chord) else assertTrue("$action", chord != null)
         }
         assertEquals(Chord(HidKeyCodes.D, HidModifierMask.LEFT_META), HostProfile.systemChord(InputEvent.SystemAction.SHOW_DESKTOP))
         assertEquals(

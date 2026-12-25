@@ -23,6 +23,7 @@ pub mod autostart;
 pub mod backend;
 pub mod clipboard;
 pub mod elevate;
+pub mod ending;
 pub mod files;
 pub mod folders;
 mod keymap;

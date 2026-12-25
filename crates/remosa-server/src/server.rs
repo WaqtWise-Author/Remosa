@@ -11,6 +11,7 @@ use bytes::BytesMut;
 use remosa_crypto::{
     compute_fingerprint, CryptoError, HandshakeOutcome, IdentityStore, NoiseResponder, PairingStore,
 };
+use remosa_platform::ending;
 use remosa_platform::files::Files;
 use remosa_platform::power::{self, Power};
 use remosa_platform::InputBackend;
@@ -667,6 +668,7 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
                     shared.wake_addresses(),
                     shared.screen.get().is_some(),
                     shared.files.get().is_some(),
+                    ending::can_hibernate(),
                 )),
             )
             .await;
@@ -722,14 +724,28 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
                 });
             }
         }
+        // Windows ends the programs, this one too, without a word about it. The phone must know, or it would go on
+        // calling a computer that is off. Sleep needs no such care: Windows says when it comes to that.
+        ClientMessage::LaunchAction(SystemAction::ShutDown | SystemAction::Restart) => {
+            let server = ServerHandle {
+                shared: Arc::clone(shared),
+            };
+            tokio::spawn(async move {
+                let _ = tokio::time::timeout(GOODBYE_LIMIT, server.going_to_sleep()).await;
+                server.shared.input.send(message);
+            });
+        }
         other => shared.input.send(other),
     }
 }
 
 /// What this server tells a phone about itself: the OS it runs on, the features
 /// it offers (so the app can hide what is not implemented), its version, and how to wake it.
-pub fn host_info(wake: Vec<MacAddress>, screen: bool, files: bool) -> HostInfo {
-    let mut offered = capabilities::CLIPBOARD | capabilities::CLOSE_WINDOW;
+pub fn host_info(wake: Vec<MacAddress>, screen: bool, files: bool, hibernate: bool) -> HostInfo {
+    let mut offered = capabilities::CLIPBOARD | capabilities::CLOSE_WINDOW | capabilities::POWER;
+    if hibernate {
+        offered |= capabilities::HIBERNATE;
+    }
     if screen {
         offered |= capabilities::SCREEN;
     }
@@ -859,11 +875,16 @@ mod tests {
 
     #[test]
     fn host_info_reports_this_build() {
-        let info = host_info(vec![[1, 2, 3, 4, 5, 6]], true, true);
+        let info = host_info(vec![[1, 2, 3, 4, 5, 6]], true, true, true);
         assert!(info.supports(capabilities::SCREEN));
-        assert!(!host_info(vec![], false, true).supports(capabilities::SCREEN));
+        assert!(!host_info(vec![], false, true, true).supports(capabilities::SCREEN));
         assert!(info.supports(capabilities::FILES));
-        assert!(!host_info(vec![], true, false).supports(capabilities::FILES));
+        assert!(!host_info(vec![], true, false, true).supports(capabilities::FILES));
+        assert!(info.supports(capabilities::POWER));
+        assert!(info.supports(capabilities::HIBERNATE));
+        let no_hibernation = host_info(vec![], true, true, false);
+        assert!(no_hibernation.supports(capabilities::POWER));
+        assert!(!no_hibernation.supports(capabilities::HIBERNATE));
         assert!(info.supports(capabilities::CLOSE_WINDOW));
         assert_eq!(info.wake, vec![[1, 2, 3, 4, 5, 6]]);
         assert_eq!(info.os, HostOs::Windows);

@@ -107,6 +107,10 @@ sealed interface InputEvent {
         SCREENSHOT,
         /** Closes the media player if one is open, otherwise the window in front. Never the desktop. */
         CLOSE_WINDOW,
+        SLEEP,
+        HIBERNATE,
+        RESTART,
+        SHUT_DOWN,
     }
 
     /**

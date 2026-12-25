@@ -1183,6 +1183,39 @@ async fn a_pc_that_did_not_sleep_after_all_is_found_again() {
     );
 }
 
+#[tokio::test]
+async fn shutting_down_and_restarting_say_goodbye_first() {
+    for action in [SystemAction::ShutDown, SystemAction::Restart] {
+        let server = TestServer::start(|c| c.maintenance_interval = Duration::from_secs(60)).await;
+        let mut client = connected(&server).await;
+        client.send(ClientMessage::LaunchAction(action)).await;
+        assert_eq!(
+            client.recv_message().await,
+            Some(ServerMessage::GoingToSleep)
+        );
+        assert_eq!(server.wait_for_calls(1).await, [InputCall::Launch(action)]);
+        while client.recv_quiet().await.is_some() {}
+        // Windows takes a while to end, and nothing may call the phone back meanwhile.
+        assert_eq!(
+            client.handshake(server.public_key).await,
+            Handshake::NoReply
+        );
+    }
+}
+
+/// Windows itself says when it goes to sleep, and only if it really does.
+#[tokio::test]
+async fn sleep_is_left_to_windows_to_announce() {
+    for action in [SystemAction::Sleep, SystemAction::Hibernate] {
+        let server = TestServer::start(|_| {}).await;
+        let client = connected(&server).await;
+        client.send(ClientMessage::LaunchAction(action)).await;
+        assert_eq!(server.wait_for_calls(1).await, [InputCall::Launch(action)]);
+        assert!(client.recv_quiet().await.is_none());
+        assert_eq!(server.handle.status().await.sessions, 1);
+    }
+}
+
 // ── Clipboard and now-playing ────────────────────────────────────────────
 
 #[tokio::test]
