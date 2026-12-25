@@ -67,6 +67,7 @@ import app.remosa.ui.screens.settings.AppearanceSettingsScreen
 import app.remosa.ui.screens.settings.ConnectionSettingsScreen
 import app.remosa.ui.screens.settings.PrivacySettingsScreen
 import app.remosa.ui.screens.settings.SettingsActions
+import app.remosa.ui.screens.settings.GesturesScreen
 import app.remosa.ui.screens.settings.SettingsHomeScreen
 import app.remosa.ui.screens.settings.TouchpadSettingsScreen
 import app.remosa.ui.theme.RemosaTheme
@@ -365,6 +366,8 @@ class ScreenshotTest {
     @Test fun onboarding() = shot("onboarding") { OnboardingScreen(onFinish = {}) }
 
     @Test fun settings_home() = shot("settings-home") { SettingsHomeScreen(SettingsActions.None, onOpen = {}) }
+
+    @Test fun settings_gestures() = shot("settings-gestures") { GesturesScreen(onBack = {}) }
 
     @Test fun settings_touchpad() = shot("settings-touchpad") {
         TouchpadSettingsScreen(UserPreferences(), SettingsActions.None, onBack = {})

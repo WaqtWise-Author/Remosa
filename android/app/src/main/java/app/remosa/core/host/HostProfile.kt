@@ -49,6 +49,9 @@ object HostProfile {
     /** Alt+Enter: to full screen and back, in MPC-HC and most players. */
     val fullScreenChord = Chord(HidKeyCodes.ENTER, HidModifierMask.LEFT_ALT)
 
+    /** Ctrl+M: mutes MPC-HC itself, whose volume the up and down arrows change, and not the whole PC. */
+    val playerMuteChord = Chord(HidKeyCodes.M, HidModifierMask.LEFT_CTRL)
+
     /** The key combination that locks the screen. */
     val lockChord = Chord(HidKeyCodes.L, HidModifierMask.LEFT_META)
 

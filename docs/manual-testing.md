@@ -69,7 +69,8 @@ The Keys tab is mostly about how it behaves with the phone's own keyboard, which
 
 - [ ] With a video open in MPC-HC: play/pause, next and previous, *Rewind* and *Forward* (also held), *Full screen* on and off.
 - [ ] *Close window* closes MPC-HC, also when another window is in front of it. Without MPC-HC it closes the window in front. With no window open nothing happens; Windows must **not** ask whether to shut down.
-- [ ] Volume up and down repeat while held. Mute works.
+- [ ] Media, with MPC-HC in front: *Player volume* changes the volume of the player and not that of Windows; up and down repeat while held, and *Mute* mutes the player.
+- [ ] Commands: *PC volume* changes the volume of Windows, and *Mute* mutes it.
 - [ ] *Show desktop*, *Task view*, *Screenshot*, *Browser*, *Files* and *Lock screen* each do what their name says.
 
 - [ ] Commands → *Power* (save everything first): *Sleep* and *Hibernate* do it at once, *Restart* and *Shut down* after a question. Each time the Remote says that the PC is asleep or off, and does not go back to connecting while Windows is ending.
@@ -94,6 +95,8 @@ The Keys tab is mostly about how it behaves with the phone's own keyboard, which
 - [ ] Light, dark and the accent colors. On Android 12 or later, *Colors from your wallpaper*.
 - [ ] Font size at its largest and display size at its largest: nothing is cut off or overlapping.
 - [ ] Landscape, and a tablet if you have one.
+- [ ] The names of the six pages are whole in the bar.
+- [ ] While connected, *Devices* shows the PC with *Disconnect*, and another PC can be chosen there.
 - [ ] TalkBack: the pad announces its actions, every button has a name, focus order is sensible.
 - [ ] System animations turned off: nothing moves.
 - [ ] **Settings → About:** the version is right; *Source code and downloads*, *Report a problem* and *Privacy* open the right pages; *Open-source licenses* lists the libraries (scroll it; each has a license) and Back returns to About.

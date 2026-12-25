@@ -48,14 +48,12 @@ class RemoteScreenTest {
     val compose = createComposeRule()
 
     private val sent = mutableListOf<InputEvent>()
-    private var disconnected = 0
     private var wentToDevices = 0
     private var pasted = 0
     private val shortcutChoices = mutableListOf<Pair<ShortcutId, Boolean>>()
 
     private val actions = object : RemoteActions {
         override fun send(event: InputEvent) { sent += event }
-        override fun disconnect() { disconnected++ }
         override fun pasteFromPhone() { pasted++ }
         override fun copyFromPc() {}
         override fun copyPcClipboardToPhone() {}
@@ -144,31 +142,13 @@ class RemoteScreenTest {
     // ── Shell ────────────────────────────────────────────────────────
 
     /** On a phone the chip is a dot and an icon, so that the pad gets the room. */
-    private val chip get() = compose.onNodeWithContentDescription("Desk PC")
-
-    @Test
-    fun `the connection chip leads to the PC's name and its latency`() {
-        show(Fixtures.remote())
-        chip.assertIsDisplayed().performClick()
-        compose.settle()
-        compose.onNodeWithText("Desk PC").assertExists()
-        compose.onNodeWithText(string(R.string.devices_latency, 4), substring = true).assertExists()
-    }
-
-    @Test
-    @Config(qualifiers = "w800dp-h1280dp-240dpi")
-    fun `where there is room the chip names the PC itself`() {
-        show(Fixtures.remote())
-        compose.onNodeWithText("Desk PC").assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.devices_latency, 4)).assertIsDisplayed()
-    }
 
     @Test
     fun `one row of controls stands above the pad, which has the rest`() {
         show(Fixtures.remoteWithScreen())
         val pad = compose.onNodeWithContentDescription(string(R.string.pad_description)).fetchSemanticsNode().boundsInRoot
         val density = compose.density.density
-        assertTrue("the pad begins at ${pad.top / density} dp", pad.top / density <= 76f)
+        assertTrue("the pad begins at ${pad.top / density} dp", pad.top / density <= 84f)
     }
 
     /** The name of a page is written in full: as wide as it is on its own. */
@@ -219,14 +199,14 @@ class RemoteScreenTest {
         }
     }
 
+    /** What the first button of the bar did is on the Devices page and in Settings. */
     @Test
-    fun `the gestures are explained behind the chip`() {
-        show(Fixtures.remote())
-        chip.performClick()
-        compose.settle()
-        compose.onNodeWithText(string(R.string.pad_gestures_title)).performClick()
-        compose.settle()
-        compose.onNodeWithText(string(R.string.pad_gesture_move)).assertExists()
+    fun `the bar holds the pages and nothing else`() {
+        show(Fixtures.remoteWithEverything())
+        compose.onNodeWithContentDescription("Desk PC").assertDoesNotExist()
+        compose.onNodeWithText("Desk PC").assertDoesNotExist()
+        val first = compose.onNodeWithText(string(R.string.remote_mode_pad)).fetchSemanticsNode().boundsInRoot
+        assertTrue("the first page begins at the edge", first.left / compose.density.density <= 16f)
     }
 
     @Test
@@ -278,15 +258,6 @@ class RemoteScreenTest {
     fun `while reconnecting the controls are covered and say why`() {
         show(Fixtures.remote(connection = ConnectionState.Reconnecting("Desk PC", ConnectionState.Transport.WIFI, 2)))
         compose.onNodeWithText(string(R.string.remote_reconnecting)).assertIsDisplayed()
-    }
-
-    @Test
-    fun `the connection details can end the connection`() {
-        show(Fixtures.remote())
-        chip.performClick()
-        compose.settle()
-        compose.onNodeWithText(string(R.string.devices_disconnect)).performClick()
-        assertEquals(1, disconnected)
     }
 
     @Test
@@ -502,12 +473,30 @@ class RemoteScreenTest {
     }
 
     @Test
-    fun `volume buttons send volume commands`() {
+    fun `the volume on the Media page is the player's own`() {
         show(Fixtures.remote())
         openTab(R.string.remote_mode_media)
         compose.onNodeWithContentDescription(string(R.string.media_volume_up)).performClick()
+        compose.onNodeWithContentDescription(string(R.string.media_volume_down)).performClick()
+        assertEquals(tap(HidKeyCodes.UP) + tap(HidKeyCodes.DOWN), sent)
+        sent.clear()
         compose.onNodeWithContentDescription(string(R.string.media_mute)).performClick()
-        assertTrue(sent.containsAll(listOf(InputEvent.VolumeCommand(InputEvent.VolumeDirection.UP), InputEvent.VolumeCommand(InputEvent.VolumeDirection.MUTE))))
+        assertTrue("$sent", sent.any { it is InputEvent.KeyPress && it.keyCode == HidKeyCodes.M })
+        assertTrue(sent.none { it is InputEvent.VolumeCommand })
+        assertEquals("nothing stays pressed", sent.count { it is InputEvent.KeyPress }, sent.count { it is InputEvent.KeyRelease })
+    }
+
+    @Test
+    fun `the volume on the Commands page is that of the whole PC`() {
+        show(Fixtures.remote())
+        openTab(R.string.remote_mode_commands)
+        for (button in listOf(R.string.media_volume_down, R.string.media_mute, R.string.media_volume_up)) {
+            compose.onNodeWithContentDescription(string(button)).performClick()
+        }
+        assertEquals(
+            listOf(InputEvent.VolumeDirection.DOWN, InputEvent.VolumeDirection.MUTE, InputEvent.VolumeDirection.UP).map(InputEvent::VolumeCommand),
+            sent,
+        )
     }
 
     @Test

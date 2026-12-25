@@ -2,6 +2,17 @@
 
 All notable changes are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com), and the project uses [Semantic Versioning](https://semver.org). The Android app, the desktop app and server and the git tag share one version number.
 
+## [Unreleased]
+
+### Added
+
+- **Android:** *Settings → Gestures* lists what the fingers do on the touchpad.
+
+### Changed
+
+- **Android:** the bar of the Remote's pages has the whole width, with icons that are 30% larger and larger names. The button that stood before it is gone: switching PCs, disconnecting and the delay are on the *Devices* page, and the list of gestures is in Settings.
+- **Android:** the volume on the Media page is now that of the player itself, by the keys of MPC-HC (up, down and Ctrl+M). The volume of the whole PC moved to the Commands page.
+
 ## [2.4.0] - 2026-12-25
 
 ### Added

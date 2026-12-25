@@ -77,7 +77,6 @@ data class RemoteUiState(
 /** What the remote screens can ask for. */
 interface RemoteActions {
     fun send(event: InputEvent)
-    fun disconnect()
     fun pasteFromPhone()
     fun copyFromPc()
     fun copyPcClipboardToPhone()
@@ -95,7 +94,6 @@ interface RemoteActions {
         /** Does nothing; for previews and tests. */
         val None = object : RemoteActions {
             override fun send(event: InputEvent) = Unit
-            override fun disconnect() = Unit
             override fun pasteFromPhone() = Unit
             override fun copyFromPc() = Unit
             override fun copyPcClipboardToPhone() = Unit
@@ -174,7 +172,6 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application),
     val keyboard = KeyboardSession { manager.dispatch(it) }
 
     override fun send(event: InputEvent) = manager.dispatch(event)
-    override fun disconnect() = manager.disconnect()
     override fun wake(entry: DeviceEntry) = manager.wake(entry)
     override fun dismissWake() = manager.dismissWake()
 

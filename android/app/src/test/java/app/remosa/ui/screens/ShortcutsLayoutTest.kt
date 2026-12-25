@@ -35,7 +35,6 @@ class ShortcutsLayoutTest {
 
     private val actions = object : RemoteActions by RemoteActions.None {
         override fun send(event: InputEvent) {}
-        override fun disconnect() {}
         override fun pasteFromPhone() {}
         override fun copyFromPc() {}
         override fun copyPcClipboardToPhone() {}

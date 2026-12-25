@@ -21,6 +21,7 @@ import app.remosa.ui.screens.settings.AppearanceSettingsScreen
 import app.remosa.ui.screens.settings.ConnectionSettingsScreen
 import app.remosa.ui.screens.settings.PrivacySettingsScreen
 import app.remosa.ui.screens.settings.SettingsActions
+import app.remosa.ui.screens.settings.GesturesScreen
 import app.remosa.ui.screens.settings.SettingsHomeScreen
 import app.remosa.ui.screens.settings.SettingsPage
 import app.remosa.ui.screens.settings.TouchpadSettingsScreen
@@ -68,6 +69,7 @@ class SettingsScreenTest {
         val opened = mutableListOf<SettingsPage>()
         compose.show { SettingsHomeScreen(actions, onOpen = { opened += it }) }
         compose.onNodeWithText(string(R.string.settings_touchpad)).performClick()
+        compose.onNodeWithText(string(R.string.settings_gestures)).performClick()
         compose.onNodeWithText(string(R.string.settings_connection)).performClick()
         compose.onNodeWithText(string(R.string.settings_appearance)).performClick()
         compose.onNodeWithText(string(R.string.settings_privacy)).performClick()
@@ -84,6 +86,14 @@ class SettingsScreenTest {
         compose.onNode(hasText(string(R.string.settings_reset)) and hasAnyAncestor(isDialog())).performClick()
         compose.settle()
         assertEquals(1, actions.defaultsRestored)
+    }
+
+    @Test
+    fun `the gestures are explained, each with what it does`() {
+        compose.show { GesturesScreen(onBack = {}) }
+        compose.onNodeWithText(string(R.string.gesture_right)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.gesture_right_how)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.gesture_select_how)).assertExists()
     }
 
     // ── Touchpad ─────────────────────────────────────────────────────

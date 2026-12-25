@@ -6,6 +6,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ fun SettingsHomeScreen(
         Column {
             Panel {
                 NavigationRow(Icons.Rounded.Mouse, stringResource(R.string.settings_touchpad), stringResource(R.string.settings_touchpad_subtitle), { onOpen(SettingsPage.TOUCHPAD) })
+                NavigationRow(Icons.Rounded.TouchApp, stringResource(R.string.settings_gestures), stringResource(R.string.settings_gestures_subtitle), { onOpen(SettingsPage.GESTURES) })
                 NavigationRow(Icons.Rounded.Wifi, stringResource(R.string.settings_connection), stringResource(R.string.settings_connection_subtitle), { onOpen(SettingsPage.CONNECTION) })
                 NavigationRow(Icons.Rounded.Palette, stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_subtitle), { onOpen(SettingsPage.APPEARANCE) })
                 NavigationRow(Icons.Rounded.Security, stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_subtitle), { onOpen(SettingsPage.PRIVACY) })
@@ -69,4 +71,4 @@ fun SettingsHomeScreen(
 }
 
 /** The pages under Settings. */
-enum class SettingsPage { TOUCHPAD, CONNECTION, APPEARANCE, PRIVACY, ABOUT }
+enum class SettingsPage { TOUCHPAD, GESTURES, CONNECTION, APPEARANCE, PRIVACY, ABOUT }

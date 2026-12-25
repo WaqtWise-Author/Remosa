@@ -209,7 +209,6 @@
     <string name="remote_not_connected_body">Pick a PC on the Devices tab to use this phone as its trackpad and keyboard.</string>
     <string name="remote_go_to_devices">Go to Devices</string>
     <string name="remote_reconnecting">Reconnecting… input is paused</string>
-    <string name="remote_switch_device">Switch device</string>
 
     <!-- Touchpad -->
     <string name="pad_description">Touchpad. Drag to move the pointer, tap to click.</string>
@@ -230,14 +229,6 @@
     <string name="pad_button_right">Right</string>
     <string name="pad_button_middle">Middle click</string>
     <string name="pad_scroll_strip">Scroll strip. Slide up or down to scroll.</string>
-    <string name="pad_gestures_title">Gestures</string>
-    <string name="pad_gesture_move">Drag one finger to move the pointer</string>
-    <string name="pad_gesture_click">Tap to click, tap twice to double-click</string>
-    <string name="pad_gesture_drag">Tap, then touch and move to drag</string>
-    <string name="pad_gesture_scroll">Two fingers up or down scroll</string>
-    <string name="pad_gesture_right">Two-finger tap or press and hold: right click</string>
-    <string name="pad_gesture_middle">Three-finger tap: middle click</string>
-    <string name="pad_gesture_buttons">Hold a button with one thumb and drag with another finger to select</string>
 
     <!-- Keyboard -->
     <string name="keys_placeholder">Type on your PC</string>
@@ -301,7 +292,8 @@
     <string name="media_previous">Previous track</string>
     <string name="media_play_pause">Play or pause</string>
     <string name="media_next">Next track</string>
-    <string name="media_volume">Volume</string>
+    <string name="commands_volume">PC volume</string>
+    <string name="media_volume">Player volume</string>
     <string name="media_volume_down">Volume down</string>
     <string name="media_volume_up">Volume up</string>
     <string name="media_rewind">Rewind</string>
@@ -344,6 +336,8 @@
     <string name="settings_title">Settings</string>
     <string name="settings_touchpad">Touchpad</string>
     <string name="settings_touchpad_subtitle">Speed, scrolling and gestures</string>
+    <string name="settings_gestures">Gestures</string>
+    <string name="settings_gestures_subtitle">How to use the touchpad</string>
     <string name="settings_connection">Connection and clipboard</string>
     <string name="settings_connection_subtitle">Reconnecting, background use and sharing</string>
     <string name="settings_appearance">Appearance</string>
@@ -377,6 +371,22 @@
     <string name="settings_privacy_subtitle">Paired PCs and encryption</string>
     <string name="settings_about">About</string>
     <string name="settings_about_subtitle">Version, license and links</string>
+    <string name="gesture_move">Move the pointer</string>
+    <string name="gesture_move_how">Drag one finger</string>
+    <string name="gesture_click">Click</string>
+    <string name="gesture_click_how">Tap</string>
+    <string name="gesture_double">Double-click</string>
+    <string name="gesture_double_how">Tap twice</string>
+    <string name="gesture_right">Right click</string>
+    <string name="gesture_right_how">Tap with two fingers, or press and hold</string>
+    <string name="gesture_middle">Middle click</string>
+    <string name="gesture_middle_how">Tap with three fingers</string>
+    <string name="gesture_scroll">Scroll</string>
+    <string name="gesture_scroll_how">Slide two fingers up or down</string>
+    <string name="gesture_drag">Drag something</string>
+    <string name="gesture_drag_how">Tap, then touch and move</string>
+    <string name="gesture_select">Select</string>
+    <string name="gesture_select_how">Hold a button with one thumb and drag with another finger</string>
     <string name="settings_reset">Reset to defaults</string>
     <string name="settings_reset_title">Reset all settings?</string>
     <string name="settings_reset_body">Touchpad, keyboard, connection and appearance settings go back to how they were when you installed Remosa. Paired PCs are not affected.</string>

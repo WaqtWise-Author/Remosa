@@ -84,7 +84,7 @@ private val TileHeight = 54.dp
 /** Something to do at a tap: what it is called, and the keys it stands for if it stands for any. */
 private class Command(val icon: ImageVector, val label: String, val hint: String?, val run: () -> Unit)
 
-/** What the PC does at one tap: share the clipboard, press a shortcut, open or lock something. */
+/** What the PC does at one tap: share the clipboard, press a shortcut, change its volume, open something, or go to sleep. */
 @Composable
 fun CommandsTab(
     state: RemoteUiState,
@@ -105,6 +105,11 @@ fun CommandsTab(
         Command(iconFor(id), labelFor(id), HostProfile.describe(chord)) { keyboard.shortcut(chord) }
     }
     val pc = systemActions(state).map { Command(it.icon, stringResource(it.label), null) { actions.send(it.event) } }
+
+    fun volume(direction: InputEvent.VolumeDirection) {
+        haptics.key()
+        actions.send(InputEvent.VolumeCommand(direction))
+    }
 
     var question by remember { mutableStateOf<PowerQuestion?>(null) }
     fun launch(action: InputEvent.SystemAction) = actions.send(InputEvent.LaunchAction(action))
@@ -145,6 +150,12 @@ fun CommandsTab(
                 }
             }
             Tiles(shortcuts, columns, haptics)
+            SectionHeader(stringResource(R.string.commands_volume), horizontalPadding = 0.dp)
+            VolumeKeys(
+                onQuieter = { volume(InputEvent.VolumeDirection.DOWN) },
+                onMute = { volume(InputEvent.VolumeDirection.MUTE) },
+                onLouder = { volume(InputEvent.VolumeDirection.UP) },
+            )
             SectionHeader(stringResource(R.string.media_system), horizontalPadding = 0.dp)
             Tiles(pc, columns, haptics)
             if (state.powerAvailable) {

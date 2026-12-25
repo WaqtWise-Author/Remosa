@@ -118,36 +118,16 @@ fun MediaTab(
         }
     }
     val rest: @Composable () -> Unit = {
-        // ── Volume ──
+        // The player's own volume. That of the whole PC is on the Commands page.
         Section(stringResource(R.string.media_volume)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RepeatButton(
-                    icon = Icons.AutoMirrored.Rounded.VolumeDown,
-                    label = stringResource(R.string.media_quieter),
-                    description = stringResource(R.string.media_volume_down),
-                    onFire = { send(InputEvent.VolumeCommand(InputEvent.VolumeDirection.DOWN)) },
-                    modifier = Modifier.weight(1f),
-                )
-                RepeatButton(
-                    icon = Icons.AutoMirrored.Rounded.VolumeOff,
-                    label = stringResource(R.string.media_mute),
-                    description = stringResource(R.string.media_mute),
-                    onFire = { send(InputEvent.VolumeCommand(InputEvent.VolumeDirection.MUTE)) },
-                    repeat = false,
-                    modifier = Modifier.weight(1f),
-                )
-                RepeatButton(
-                    icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                    label = stringResource(R.string.media_louder),
-                    description = stringResource(R.string.media_volume_up),
-                    onFire = { send(InputEvent.VolumeCommand(InputEvent.VolumeDirection.UP)) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            VolumeKeys(
+                onQuieter = { tap(HidKeyCodes.DOWN) },
+                onMute = {
+                    haptics.key()
+                    keyboard.shortcut(HostProfile.playerMuteChord)
+                },
+                onLouder = { tap(HidKeyCodes.UP) },
+            )
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -190,6 +170,35 @@ fun MediaTab(
                 }
             }
         }
+    }
+}
+
+/** Quieter, mute and louder. The outer two go on for as long as they are held. */
+@Composable
+internal fun VolumeKeys(onQuieter: () -> Unit, onMute: () -> Unit, onLouder: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        RepeatButton(
+            icon = Icons.AutoMirrored.Rounded.VolumeDown,
+            label = stringResource(R.string.media_quieter),
+            description = stringResource(R.string.media_volume_down),
+            onFire = onQuieter,
+            modifier = Modifier.weight(1f),
+        )
+        RepeatButton(
+            icon = Icons.AutoMirrored.Rounded.VolumeOff,
+            label = stringResource(R.string.media_mute),
+            description = stringResource(R.string.media_mute),
+            onFire = onMute,
+            repeat = false,
+            modifier = Modifier.weight(1f),
+        )
+        RepeatButton(
+            icon = Icons.AutoMirrored.Rounded.VolumeUp,
+            label = stringResource(R.string.media_louder),
+            description = stringResource(R.string.media_volume_up),
+            onFire = onLouder,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
