@@ -16,7 +16,6 @@
 //!  - the page loads nothing from anywhere else and a strict content policy says so.
 
 use crate::signin::SignInView;
-use crate::waking::WakingView;
 use qrcode::render::svg;
 use qrcode::{EcLevel, QrCode};
 use remosa_crypto::{random_token, secrets_equal};
@@ -48,10 +47,6 @@ pub trait Control: Send + Sync + 'static {
     /// Turns that on (or brings it up to date) or off. Windows asks for an administrator first, so it does not wait:
     /// the page watches [`Control::sign_in`].
     fn set_sign_in(&self, on: bool);
-    /// What may wake this computer over the network.
-    fn waking(&self) -> WakingView;
-    /// Leaves only the phone's Wake button. Windows asks for an administrator first, so it does not wait either.
-    fn only_wake_button(&self);
     fn quit(&self);
 }
 
@@ -299,10 +294,6 @@ fn respond(context: &Context, request: &Request) -> Reply {
             context.control.set_sign_in(on);
             Reply::text(204, "")
         }
-        (Method::Post, "only-wake-button") => {
-            context.control.only_wake_button();
-            Reply::text(204, "")
-        }
         (Method::Post, "autostart") => {
             let on = query.split('&').any(|pair| pair == "on=1");
             match context.control.set_autostart(on) {
@@ -344,10 +335,9 @@ impl Context {
             status: 200,
             content_type: "application/json",
             body: format!(
-                "{{\"paired\":{},\"connected\":{},\"waking\":{},\"update\":{},\"sign_in\":{}}}",
+                "{{\"paired\":{},\"connected\":{},\"update\":{},\"sign_in\":{}}}",
                 status.paired,
                 status.connected,
-                waking_json(&self.control.waking()),
                 update_json(&self.control.update()),
                 sign_in_json(&self.control.sign_in()),
             )
@@ -498,11 +488,6 @@ fn sign_in_json(view: &SignInView) -> String {
     state_json(view.phase.name(), view.message.as_deref())
 }
 
-/// What may wake this computer, as JSON.
-fn waking_json(view: &WakingView) -> String {
-    state_json(view.state.name(), view.message.as_deref())
-}
-
 /// The message is shown with `textContent`.
 fn state_json(state: &str, message: Option<&str>) -> String {
     format!(
@@ -593,10 +578,6 @@ fn render_page(data: &PageData<'_>) -> String {
 <div class=\"keys\"><button type=\"button\" id=\"sign-in-button\" hidden></button>\n\
 <button type=\"button\" id=\"sign-in-off\" hidden>Turn off</button></div>\n\
 </div>\n\
-<div class=\"row\">\n\
-<div><h2>Waking this PC</h2><p id=\"waking-text\"></p></div>\n\
-<div class=\"keys\"><button type=\"button\" id=\"waking-button\" hidden>Allow only Wake</button></div>\n\
-</div>\n\
 </section>\n\
 <section class=\"panel\">\n\
 <div class=\"row\">\n\
@@ -667,7 +648,6 @@ fn escape(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::signin::Phase;
-    use crate::waking::State as WakingState;
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -688,8 +668,6 @@ mod tests {
         installs: AtomicUsize,
         sign_in: Mutex<SignInView>,
         sign_in_asked: Mutex<Vec<bool>>,
-        waking: Mutex<WakingView>,
-        wake_button_asked: AtomicUsize,
         names: Mutex<Vec<String>>,
         addresses: Mutex<Vec<std::net::Ipv4Addr>>,
     }
@@ -714,11 +692,6 @@ mod tests {
                     message: None,
                 }),
                 sign_in_asked: Mutex::default(),
-                waking: Mutex::new(WakingView {
-                    state: WakingState::OnlyTheButton,
-                    message: None,
-                }),
-                wake_button_asked: AtomicUsize::new(0),
                 names: Mutex::new(Vec::new()),
                 addresses: Mutex::new(vec![
                     std::net::Ipv4Addr::new(192, 168, 1, 20),
@@ -775,12 +748,6 @@ mod tests {
         }
         fn set_sign_in(&self, on: bool) {
             self.sign_in_asked.lock().unwrap().push(on);
-        }
-        fn waking(&self) -> WakingView {
-            self.waking.lock().unwrap().clone()
-        }
-        fn only_wake_button(&self) {
-            self.wake_button_asked.fetch_add(1, Ordering::SeqCst);
         }
         fn quit(&self) {
             self.quit.store(true, Ordering::SeqCst);
@@ -930,44 +897,13 @@ mod tests {
     }
 
     #[test]
-    fn what_may_wake_the_pc_is_shown_and_can_be_left_to_the_button() {
-        let fake = Fake::new();
-        let ctx = context(&fake);
-        let waking = || {
-            let status = body(&respond(&ctx, &get("/SECRET/status.json")));
-            let from = status.find("\"waking\":").expect("it is there");
-            let to = status.find(",\"update\":").unwrap();
-            status[from..to].to_owned()
-        };
-        assert_eq!(
-            waking(),
-            "\"waking\":{\"state\":\"button\",\"message\":null}"
-        );
-        *fake.waking.lock().unwrap() = WakingView {
-            state: WakingState::Others,
-            message: Some("No.".into()),
-        };
-        assert_eq!(
-            waking(),
-            "\"waking\":{\"state\":\"others\",\"message\":\"No.\"}"
-        );
-
-        assert_eq!(respond(&ctx, &post("/SECRET/only-wake-button")).status, 204);
-        let mut foreign = post("/SECRET/only-wake-button");
-        foreign.origin = Some("http://evil.example".into());
-        assert_eq!(respond(&ctx, &foreign).status, 403);
-        assert_eq!(respond(&ctx, &get("/SECRET/only-wake-button")).status, 404);
-        assert_eq!(fake.wake_button_asked.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
     fn the_status_says_how_many_are_paired() {
         let fake = Fake::new();
         fake.paired.store(2, Ordering::SeqCst);
         let reply = respond(&context(&fake), &get("/SECRET/status.json"));
         assert_eq!(reply.content_type, "application/json");
         assert!(
-            body(&reply).starts_with("{\"paired\":2,\"connected\":0,\"waking\":{"),
+            body(&reply).starts_with("{\"paired\":2,\"connected\":0,\"update\":{"),
             "{}",
             body(&reply)
         );

@@ -50,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.Lifecycle
@@ -58,8 +57,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import app.remosa.R
-import app.remosa.connection.PairingUiState
-import app.remosa.connection.WakeState
 import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.FailureReason
 import app.remosa.core.trust.DeviceEntry
@@ -73,7 +70,6 @@ import app.remosa.ui.components.RowState
 import app.remosa.ui.components.Scene
 import app.remosa.ui.components.SectionHeader
 import app.remosa.ui.components.StepRow
-import app.remosa.ui.components.WakeHelp
 import app.remosa.ui.theme.Spacing
 import app.remosa.ui.theme.rememberReducedMotion
 
@@ -210,14 +206,6 @@ fun DevicesScreen(
 
     if (helpOpen) HelpSheet(onDismiss = { helpOpen = false }, onGetDesktop = { platform.openUrl(Links.REPOSITORY) })
 
-    (state.wake as? WakeState.NoAnswer)?.let { failed ->
-        WakeFailedDialog(
-            name = failed.entry.name,
-            onRetry = { actions.wake(failed.entry) },
-            onDismiss = actions::dismissWake,
-        )
-    }
-
     forgetting?.let { entry ->
         AlertDialog(
             onDismissRequest = { forgetting = null },
@@ -234,25 +222,6 @@ fun DevicesScreen(
 }
 
 private const val PULL_INDICATOR_MS = 1_200L
-
-/** Nothing tells the phone why a PC did not wake, so this lists what has to be set up for it. */
-@Composable
-private fun WakeFailedDialog(name: String, onRetry: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.devices_wake_failed_title, name)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            ) {
-                WakeHelp()
-            }
-        },
-        confirmButton = { TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
-    )
-}
 
 @Composable
 private fun RefreshButton(searching: Boolean, onClick: () -> Unit) {
@@ -292,9 +261,7 @@ private fun DeviceList(
 ) {
     val connection = state.connection
     val rowStateOf: (DeviceEntry) -> RowState = { entry ->
-        if (state.wake is WakeState.Waking && state.wake.entry.id == entry.id) {
-            RowState.WAKING
-        } else if (entry.id != state.activeId) {
+        if (entry.id != state.activeId) {
             RowState.IDLE
         } else {
             when (connection) {
@@ -317,7 +284,6 @@ private fun DeviceList(
                     onDisconnect = actions::disconnect,
                     onRetry = actions::retry,
                     onDismiss = actions::disconnect,
-                    onWake = state.devices.firstOrNull { it.id == state.activeId && it.canWake }?.let { pc -> { actions.wake(pc) } },
                     onFixBluetooth = { reason ->
                         // The two Bluetooth failures a person can fix are fixed in the sheet.
                         if (reason == FailureReason.BLUETOOTH_PERMISSION || reason == FailureReason.BLUETOOTH_DISABLED) {
@@ -340,8 +306,6 @@ private fun DeviceList(
                         rowStateOf(entry),
                         onClick = { actions.connect(entry) },
                         onForget = { onForget(entry) },
-                        onWake = { actions.wake(entry) },
-                        onStopWaking = actions::dismissWake,
                         nowMs = nowMs,
                     )
                 }

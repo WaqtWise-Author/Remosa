@@ -1,21 +1,12 @@
-//! Hearing that the computer goes to sleep, and choosing what may wake it.
+//! Hearing that the computer goes to sleep.
 
-use crate::folders;
-use crate::wide::{narrow, wide};
 use std::ffi::c_void;
 use std::io;
-use std::os::windows::process::CommandExt;
-use std::process::{Command, Stdio};
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::Win32::System::Power::{
     PowerRegisterSuspendResumeNotification, PowerUnregisterSuspendResumeNotification,
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, HPOWERNOTIFY,
 };
-use windows_sys::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE,
-    KEY_ENUMERATE_SUB_KEYS, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
-};
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DEVICE_NOTIFY_CALLBACK, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND, PBT_APMSUSPEND,
 };
@@ -91,131 +82,6 @@ fn meaning(event: u32) -> Option<Power> {
     }
 }
 
-/// Where Windows keeps the settings of the network cards, one key each.
-const CARDS: &str =
-    r"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
-
-/// Whether something other than a wake-up packet, such as another device looking for this computer, can wake it
-/// through one of its network cards, although a wake-up packet could do it alone.
-pub fn network_traffic_wakes_it() -> bool {
-    /// `NCF_PHYSICAL`: a card, not a program that acts as one.
-    const PHYSICAL: u32 = 0x4;
-    cards().iter().any(|card| {
-        number(card, "Characteristics").is_some_and(|flags| flags & PHYSICAL != 0)
-            && text(card, "*WakeOnMagicPacket").as_deref() == Some("1")
-            && text(card, "*WakeOnPattern").as_deref() == Some("1")
-    })
-}
-
-fn cards() -> Vec<String> {
-    let mut found = Vec::new();
-    let path = wide(CARDS);
-    let mut key: HKEY = std::ptr::null_mut();
-    // SAFETY: valid zero-terminated strings and buffers of the lengths given; the key is closed once.
-    unsafe {
-        if RegOpenKeyExW(
-            HKEY_LOCAL_MACHINE,
-            path.as_ptr(),
-            0,
-            KEY_ENUMERATE_SUB_KEYS,
-            &mut key,
-        ) != ERROR_SUCCESS
-        {
-            return found;
-        }
-        for index in 0.. {
-            let mut name = [0u16; 256];
-            let mut length = name.len() as u32;
-            let status = RegEnumKeyExW(
-                key,
-                index,
-                name.as_mut_ptr(),
-                &mut length,
-                std::ptr::null(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            );
-            if status != ERROR_SUCCESS {
-                break;
-            }
-            found.push(format!("{CARDS}\\{}", narrow(&name)));
-        }
-        RegCloseKey(key);
-    }
-    found
-}
-
-fn text(key: &str, value: &str) -> Option<String> {
-    let (key, value) = (wide(key), wide(value));
-    let mut data = [0u16; 64];
-    let mut size = size_of_val(&data) as u32;
-    // SAFETY: valid zero-terminated strings, and a buffer of the size given, in bytes.
-    let status = unsafe {
-        RegGetValueW(
-            HKEY_LOCAL_MACHINE,
-            key.as_ptr(),
-            value.as_ptr(),
-            RRF_RT_REG_SZ,
-            std::ptr::null_mut(),
-            data.as_mut_ptr().cast(),
-            &mut size,
-        )
-    };
-    (status == ERROR_SUCCESS).then(|| narrow(&data))
-}
-
-fn number(key: &str, value: &str) -> Option<u32> {
-    let (key, value) = (wide(key), wide(value));
-    let mut data = 0u32;
-    let mut size = size_of_val(&data) as u32;
-    // SAFETY: as above, with room for one number.
-    let status = unsafe {
-        RegGetValueW(
-            HKEY_LOCAL_MACHINE,
-            key.as_ptr(),
-            value.as_ptr(),
-            RRF_RT_REG_DWORD,
-            std::ptr::null_mut(),
-            std::ptr::from_mut(&mut data).cast(),
-            &mut size,
-        )
-    };
-    (status == ERROR_SUCCESS).then_some(data)
-}
-
-/// Has the network cards wake the computer for a wake-up packet and for nothing else. A card that does not know such
-/// packets is left as it is.
-const ONLY_WAKE_UP_PACKETS: &str = "$ErrorActionPreference = 'Stop'; \
-    Get-NetAdapter -Physical | ForEach-Object { \
-      $card = $_ | Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue; \
-      if ($card -and $card.WakeOnMagicPacket -ne 'Unsupported' -and $card.WakeOnPattern -eq 'Enabled') { \
-        $_ | Set-NetAdapterPowerManagement -WakeOnMagicPacket Enabled -WakeOnPattern Disabled } }";
-
-/// See [`ONLY_WAKE_UP_PACKETS`]. It needs an administrator, and interrupts the network for a few seconds.
-pub fn only_wake_up_packets() -> Result<(), String> {
-    let powershell = folders::system()
-        .map_err(|error| format!("cannot find Windows' own programs: {error}"))?
-        .join(r"WindowsPowerShell\v1.0\powershell.exe");
-    let output = Command::new(powershell)
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            ONLY_WAKE_UP_PACKETS,
-        ])
-        .stdin(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|error| format!("cannot start PowerShell: {error}"))?;
-    if output.status.success() {
-        return Ok(());
-    }
-    let said = String::from_utf8_lossy(&output.stderr);
-    let first = said.lines().map(str::trim).find(|line| !line.is_empty());
-    Err(first.unwrap_or("Windows did not say why").to_owned())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,11 +110,5 @@ mod tests {
             assert_eq!(answer, ERROR_SUCCESS);
         }
         assert_eq!(*heard.lock().unwrap(), [Power::Sleeping, Power::Awake]);
-    }
-
-    #[test]
-    fn the_network_cards_can_be_looked_at() {
-        // What it finds depends on the computer; it must not fail on any.
-        let _ = network_traffic_wakes_it();
     }
 }

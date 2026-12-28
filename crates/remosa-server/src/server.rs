@@ -36,9 +36,6 @@ const RECEIVE_BUFFER_BYTES: usize = 1 << 20;
 /// A transport datagram is at least: tag (1) + nonce (8) + AEAD tag (16).
 const MIN_TRANSPORT_PACKET: usize = 1 + 8 + 16;
 
-/// How long the list of network cards is kept before it is read again. Phones ask for it every couple of seconds.
-const WAKE_ADDRESSES_KEPT: Duration = Duration::from_secs(30);
-
 /// How often, and how far apart, phones are told that the computer goes to sleep: a lost packet would leave one
 /// trying to reach it. Windows gives two seconds at most.
 const GOODBYES: u32 = 3;
@@ -127,28 +124,12 @@ struct Shared {
     clipboard: ClipboardHandle,
     backend_name: &'static str,
     config: ServerConfig,
-    /// The network cards that can wake this computer, and when they were read.
-    wake: std::sync::Mutex<Option<(Instant, Vec<MacAddress>)>>,
     /// The screen, if phones may see it.
     screen: OnceLock<Screen>,
     /// The files, if phones may see them.
     files: OnceLock<Arc<dyn Files>>,
     /// The computer is falling asleep, or asleep: nothing is announced or answered, so that no phone calls back.
     asleep: Arc<AtomicBool>,
-}
-
-impl Shared {
-    fn wake_addresses(&self) -> Vec<MacAddress> {
-        let mut kept = self.wake.lock().unwrap();
-        match &*kept {
-            Some((read, addresses)) if read.elapsed() < WAKE_ADDRESSES_KEPT => addresses.clone(),
-            _ => {
-                let addresses = remosa_platform::netif::wake_addresses();
-                *kept = Some((Instant::now(), addresses.clone()));
-                addresses
-            }
-        }
-    }
 }
 
 pub struct Server {
@@ -322,7 +303,6 @@ impl Server {
             clipboard: ClipboardHandle::spawn(clipboard)?,
             backend_name,
             config,
-            wake: std::sync::Mutex::new(None),
             screen: OnceLock::new(),
             files: OnceLock::new(),
             asleep: Arc::default(),
@@ -665,7 +645,6 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
                 shared,
                 src,
                 &ServerMessage::HostInfo(host_info(
-                    shared.wake_addresses(),
                     shared.screen.get().is_some(),
                     shared.files.get().is_some(),
                     ending::can_hibernate(),
@@ -740,8 +719,8 @@ async fn transport(shared: &Arc<Shared>, packet: &[u8], src: SocketAddr) {
 }
 
 /// What this server tells a phone about itself: the OS it runs on, the features
-/// it offers (so the app can hide what is not implemented), its version, and how to wake it.
-pub fn host_info(wake: Vec<MacAddress>, screen: bool, files: bool, hibernate: bool) -> HostInfo {
+/// it offers (so the app can hide what is not implemented), and its version.
+pub fn host_info(screen: bool, files: bool, hibernate: bool) -> HostInfo {
     let mut offered = capabilities::CLIPBOARD | capabilities::CLOSE_WINDOW | capabilities::POWER;
     if hibernate {
         offered |= capabilities::HIBERNATE;
@@ -757,7 +736,6 @@ pub fn host_info(wake: Vec<MacAddress>, screen: bool, files: bool, hibernate: bo
         // Now-playing metadata is not implemented yet, so it is not advertised.
         capabilities: offered,
         version: parse_version(env!("CARGO_PKG_VERSION")),
-        wake,
     }
 }
 
@@ -875,18 +853,17 @@ mod tests {
 
     #[test]
     fn host_info_reports_this_build() {
-        let info = host_info(vec![[1, 2, 3, 4, 5, 6]], true, true, true);
+        let info = host_info(true, true, true);
         assert!(info.supports(capabilities::SCREEN));
-        assert!(!host_info(vec![], false, true, true).supports(capabilities::SCREEN));
+        assert!(!host_info(false, true, true).supports(capabilities::SCREEN));
         assert!(info.supports(capabilities::FILES));
-        assert!(!host_info(vec![], true, false, true).supports(capabilities::FILES));
+        assert!(!host_info(true, false, true).supports(capabilities::FILES));
         assert!(info.supports(capabilities::POWER));
         assert!(info.supports(capabilities::HIBERNATE));
-        let no_hibernation = host_info(vec![], true, true, false);
+        let no_hibernation = host_info(true, true, false);
         assert!(no_hibernation.supports(capabilities::POWER));
         assert!(!no_hibernation.supports(capabilities::HIBERNATE));
         assert!(info.supports(capabilities::CLOSE_WINDOW));
-        assert_eq!(info.wake, vec![[1, 2, 3, 4, 5, 6]]);
         assert_eq!(info.os, HostOs::Windows);
         assert!(info.supports(capabilities::CLIPBOARD));
         assert!(

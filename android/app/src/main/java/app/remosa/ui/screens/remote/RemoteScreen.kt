@@ -1,11 +1,7 @@
 package app.remosa.ui.screens.remote
 
-import app.remosa.ui.components.WakeHelp
 import app.remosa.core.trust.DeviceEntry
-import app.remosa.connection.WakeState
-import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -27,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -44,7 +39,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -179,11 +173,10 @@ fun RemoteScreen(
         // instead of the chrome of a remote that cannot be used.
         if (!usable) {
             Box(Modifier.padding(padding).fillMaxSize().statusBarsPadding()) {
-                val wake = state.wake
-                when {
-                    wake != null -> Waking(wake, actions, onGoToDevices)
-                    state.asleep != null -> Asleep(state.asleep, actions, onGoToDevices)
-                    else -> NotConnected(state.connection, onGoToDevices)
+                if (state.asleep != null) {
+                    Asleep(state.asleep, onGoToDevices)
+                } else {
+                    NotConnected(state.connection, onGoToDevices)
                 }
             }
             return@Scaffold
@@ -334,48 +327,13 @@ private fun MessageText(text: String) = Text(
     textAlign = TextAlign.Center,
 )
 
-/** While the PC sleeps nothing here reaches it, so there is nothing here but the button that wakes it. */
+/** While the PC sleeps nothing here reaches it, so this only says so. */
 @Composable
-private fun Asleep(pc: DeviceEntry, actions: RemoteActions, onGoToDevices: () -> Unit) = Message {
+private fun Asleep(pc: DeviceEntry, onGoToDevices: () -> Unit) = Message {
     Icon(Icons.Rounded.Bedtime, contentDescription = null, modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(R.string.failure_asleep_title, pc.name), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-    if (pc.wakeAddresses.isNotEmpty()) {
-        MessageText(stringResource(R.string.failure_asleep_body))
-        WakeButton(pc, actions)
-    } else {
-        MessageText(stringResource(R.string.failure_lost_body))
-    }
+    MessageText(stringResource(R.string.failure_asleep_body))
     TextButton(onClick = onGoToDevices) { Text(stringResource(R.string.remote_go_to_devices)) }
-}
-
-@Composable
-private fun Waking(wake: WakeState, actions: RemoteActions, onGoToDevices: () -> Unit) = Message {
-    when (wake) {
-        is WakeState.Waking -> {
-            CircularProgressIndicator()
-            Text(stringResource(R.string.remote_waking, wake.entry.name), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            MessageText(stringResource(R.string.remote_waking_body))
-            OutlinedButton(onClick = actions::dismissWake) { Text(stringResource(R.string.devices_wake_stop)) }
-        }
-        is WakeState.NoAnswer -> {
-            Text(stringResource(R.string.devices_wake_failed_title, wake.entry.name), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            WakeHelp()
-            WakeButton(wake.entry, actions)
-            TextButton(onClick = { actions.dismissWake(); onGoToDevices() }) { Text(stringResource(R.string.remote_go_to_devices)) }
-        }
-    }
-}
-
-@Composable
-private fun WakeButton(pc: DeviceEntry, actions: RemoteActions) {
-    PrimaryButton(
-        onClick = { actions.wake(pc) },
-        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-        contentPadding = PaddingValues(20.dp),
-    ) {
-        Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.padding(end = Spacing.sm))
-        Text(stringResource(R.string.remote_wake, pc.name), style = MaterialTheme.typography.titleMedium)
-    }
 }
 
 @Composable

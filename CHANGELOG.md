@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Removed
+
+- Waking a sleeping PC over the network: the *Wake* buttons on the phone, and *Waking this PC* on the program's page. It needs a PC that is connected by cable. The phone still says when the PC sleeps, and connects by itself once it is back.
+
 ### Fixed
 
 - **Windows:** *Start with Windows*, *Show a new code* and *Quit Remosa* on the program's page answered "This request did not come from the Remosa page" and did nothing.

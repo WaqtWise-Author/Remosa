@@ -8,7 +8,6 @@ use crate::panel::{Control, Identity, Panel, PanelStatus, UpdateView};
 use crate::signin::{SignIn, SignInView};
 use crate::status;
 use crate::tray::{self, Command, Commands, Menu};
-use crate::waking::{Waking, WakingView};
 use remosa_platform::autostart;
 use remosa_protocol::REMOSA_PORT;
 use remosa_server::launch::{self, Input};
@@ -90,11 +89,6 @@ pub struct Cli {
     /// Remove that service, and exit. Needs an administrator
     #[arg(long)]
     pub remove_sign_in: bool,
-
-    /// Leave only the Wake button on the phone able to wake this computer over the network, and exit. Needs an
-    /// administrator
-    #[arg(long)]
-    pub only_wake_button: bool,
 
     /// With --install-sign-in or --remove-sign-in: say what went wrong on the error stream only, not in a window
     #[arg(long)]
@@ -213,7 +207,6 @@ pub fn run(cli: Cli) -> Result<(), String> {
         quitting: AtomicBool::new(false),
         updater: OnceLock::new(),
         sign_in,
-        waking: Waking::default(),
     });
     let restart = Arc::downgrade(&shared);
     let _ = shared
@@ -294,8 +287,6 @@ struct Shared {
     updater: OnceLock<Arc<Updater>>,
     /// The service that types on the sign-in screen, if it is installed.
     sign_in: SignIn,
-    /// What may wake this computer.
-    waking: Waking,
 }
 
 impl Shared {
@@ -485,14 +476,6 @@ impl Control for Controls {
 
     fn set_sign_in(&self, on: bool) {
         self.0.sign_in.set(on);
-    }
-
-    fn waking(&self) -> WakingView {
-        self.0.waking.view()
-    }
-
-    fn only_wake_button(&self) {
-        self.0.waking.only_the_button();
     }
 
     fn quit(&self) {

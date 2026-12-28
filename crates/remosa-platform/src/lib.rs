@@ -7,7 +7,7 @@
 //! * [`clipboard`]: read and write the text clipboard.
 //! * [`screen`]: read what the monitors show.
 //! * [`files`]: look through the folders and open files.
-//! * [`power`]: hear that the computer goes to sleep, and choose what may wake it.
+//! * [`power`]: hear that the computer goes to sleep.
 //! * [`netif`]: enumerate local IPv4 networks for discovery.
 //! * [`paths`]: where per-user configuration lives.
 //! * [`autostart`]: starting at login.

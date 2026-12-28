@@ -1294,7 +1294,6 @@ async fn the_server_tells_the_phone_which_os_it_runs_on() {
     assert!(info.supports(capabilities::FILES));
     assert!(info.supports(capabilities::CLOSE_WINDOW));
     assert!(!info.supports(capabilities::NOW_PLAYING));
-    assert_eq!(info.wake, remosa_platform::netif::wake_addresses());
     let (major, ..) = info.version;
     assert_eq!(major, 2);
 }

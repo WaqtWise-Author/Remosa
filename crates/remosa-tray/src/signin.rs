@@ -4,7 +4,6 @@
 use crate::admin::{Asked, Asking};
 use crate::app::Cli;
 use crate::{fatal, logging};
-use remosa_platform::power;
 use remosa_platform::{create_input_backend, create_sign_in_backend, RecordingBackend};
 use remosa_server::launch::{self, Input};
 use remosa_server::{Server, ServerHandle};
@@ -66,14 +65,6 @@ pub fn run(cli: &Cli) -> Option<ExitCode> {
             } else {
                 fatal::show(&message);
             }
-        }
-        return Some(exit_code(outcome.is_ok()));
-    } else if cli.only_wake_button {
-        let outcome = power::only_wake_up_packets();
-        if let Err(problem) = &outcome {
-            fatal::show(&format!(
-                "What may wake this PC could not be changed: {problem}"
-            ));
         }
         return Some(exit_code(outcome.is_ok()));
     } else {
@@ -280,7 +271,6 @@ mod tests {
             cli(&[service::HELPER_FLAG, pipe]).sign_in_helper.as_deref(),
             Some(pipe)
         );
-        assert!(cli(&[crate::waking::ONLY_WAKE_BUTTON_FLAG]).only_wake_button);
         assert!(run(&cli(&["--background"])).is_none());
     }
 }

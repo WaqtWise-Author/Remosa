@@ -76,15 +76,14 @@ pub fn restart() -> io::Result<()> {
 
 /// Shuts Windows down and switches the computer off. A program that has something unsaved is asked, and can hold it up.
 ///
-/// This is a whole shutdown, not the "fast startup" one, after which most network cards do not listen for a wake-up
-/// packet.
+/// This is a whole shutdown, not the "fast startup" one.
 pub fn shut_down() -> io::Result<()> {
     end_windows(EWX_POWEROFF)
 }
 
 fn suspend(to_disk: bool) -> io::Result<()> {
     may_shut_down()?;
-    // What is set to wake the computer, the network card above all, must go on doing so.
+    // What is set to wake the computer, the keyboard above all, must go on doing so.
     const NOTHING_MAY_WAKE_IT: bool = false;
     // SAFETY: takes plain values.
     if unsafe { SetSuspendState(to_disk, false, NOTHING_MAY_WAKE_IT) } {

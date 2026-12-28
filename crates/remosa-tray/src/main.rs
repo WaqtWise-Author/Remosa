@@ -16,7 +16,6 @@ mod panel;
 mod signin;
 mod status;
 mod tray;
-mod waking;
 
 use clap::Parser;
 use std::process::ExitCode;

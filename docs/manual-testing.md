@@ -74,7 +74,7 @@ The Keys tab is mostly about how it behaves with the phone's own keyboard, which
 - [ ] *Show desktop*, *Task view*, *Screenshot*, *Browser*, *Files* and *Lock screen* each do what their name says.
 
 - [ ] Commands → *Power* (save everything first): *Sleep* and *Hibernate* do it at once, *Restart* and *Shut down* after a question. Each time the Remote says that the PC is asleep or off, and does not go back to connecting while Windows is ending.
-- [ ] After each of the four, **Wake** brings the PC back (after *Restart* it comes back by itself). After *Hibernate* and *Shut down* it depends on the PC.
+- [ ] After each of the four, switch the PC on by hand (after *Restart* it comes back by itself): the phone connects by itself.
 - [ ] *Shut down* with an unsaved document open in Notepad or Word: nothing is lost, and the phone connects again if the PC stays on.
 - [ ] *Shut down* and *Sleep* with the PC locked.
 - [ ] With hibernation off (`powercfg /hibernate off`), *Hibernate* says how to turn it on.
@@ -147,15 +147,11 @@ Needs a real PC with a PIN: none of this can be seen by the automatic tests. If 
 - [ ] The phone's Back goes up a folder, and out of the page from the beginning. A folder is where it was scrolled to.
 - [ ] Lock the PC: the page says so. Unlock it, *Try again*: the files are back.
 
-## Waking the PC
+## A PC that sleeps
 
-- [ ] Connect once, put the PC to sleep from its own menu: the Remote says at once that it is asleep and offers **Wake**; so does the row in *Devices*.
-- [ ] **Leave the PC asleep** and use the app: every page, *Devices*, leaving the app and coming back, switching Wi-Fi off and on. The PC must stay asleep until **Wake** is pressed (`powercfg /lastwake` on the PC says what woke it).
-- [ ] The PC's page, *Waking this PC*: with **Allow only Wake** pressed, `Get-NetAdapterPowerManagement` shows `WakeOnMagicPacket` enabled and `WakeOnPattern` disabled, and **Wake** still works.
-- [ ] Wake the PC with its own keyboard while the app is open: the phone connects by itself.
-- [ ] Press it: the PC wakes and the phone connects by itself. With the sign-in service on, the PIN can then be typed.
-- [ ] The same after a full shutdown (if the PC supports it).
-- [ ] Unplug the PC's cable and press **Wake**: after a minute and a half the app says what to check. **Stop** ends it sooner.
+- [ ] Connect once, put the PC to sleep from its own menu: the Remote says at once that it is asleep or off, and *Devices* says *Off or asleep*. Nothing offers to wake it.
+- [ ] Choose the sleeping PC in *Devices*: after a few seconds the app says that it is asleep or off.
+- [ ] Wake the PC with its own keyboard while the app is open: the phone connects by itself. With the sign-in service on, the PIN can then be typed.
 
 ## Updates
 

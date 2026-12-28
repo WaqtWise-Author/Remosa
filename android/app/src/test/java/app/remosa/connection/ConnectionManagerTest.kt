@@ -62,17 +62,13 @@ class ConnectionManagerTest {
         build(emptyList())
     }
 
-    private val wakeUps = java.util.concurrent.CopyOnWriteArrayList<Pair<List<String>, List<String>>>()
-    private var onWakeUp: () -> Unit = {}
-
     private fun build(initial: List<PairedDevice>, localNetworks: LocalNetworks = LocalNetworks { emptyList() }) {
         if (::manager.isInitialized) manager.shutdown()
         store = InMemoryTrustStore(initial)
         discovery = FakeDiscovery()
         manager = ConnectionManager(
             app, store, discovery, LanNetworks(app), quick, localNetworks = localNetworks,
-            wakeTiming = ConnectionManager.WakeTiming(everyMs = 60, giveUpAfterMs = 1_200, endingTakesMs = 1_500),
-            sendWakeUp = { addresses, destinations -> wakeUps += addresses to destinations; onWakeUp() },
+            endingTakesMs = 1_500,
         )
         settle()
     }
@@ -369,94 +365,16 @@ class ConnectionManagerTest {
         awaitConnected()
     }
 
-    // ── Waking a sleeping PC ─────────────────────────────────────────
+    // ── A PC that sleeps ─────────────────────────────────────────────
 
-    private val card = "A0:B1:C2:D3:E4:F5"
-
-    /** A paired PC that does not answer until it has been sent [packets] wake-up packets. */
-    private fun sleeping(packets: Int): NoiseTestServer {
+    /** A paired PC that does not answer, on the phone's own network. */
+    private fun sleeping(phone: String = "127.0.0.7"): NoiseTestServer {
         val pc = server()
         pc.silent = true
-        onWakeUp = { if (wakeUps.size >= packets) pc.silent = false }
-        build(listOf(pairedDevice(pc).copy(wakeAddresses = listOf(card))), LocalNetworks { listOf(LocalNetwork("192.168.1.7", 24)) })
+        build(listOf(pairedDevice(pc)), LocalNetworks { listOf(LocalNetwork(phone, 24)) })
         await(what = "the list") { manager.devices.value.isNotEmpty() }
         return pc
     }
-
-    @Test
-    fun `a sleeping PC is asked until it answers, and then connected to`() {
-        val pc = sleeping(packets = 3)
-        manager.wake(manager.devices.value.single())
-        assertTrue(manager.wake.value is WakeState.Waking)
-        awaitConnected()
-        assertNull(manager.wake.value)
-        assertEquals(1, pc.handshakes.get())
-        assertEquals(listOf(card) to listOf("255.255.255.255", "192.168.1.255", "127.0.0.1"), wakeUps.first())
-    }
-
-    @Test
-    fun `a PC that never answers is given up on, and said so`() {
-        sleeping(packets = Int.MAX_VALUE)
-        val entry = manager.devices.value.single()
-        manager.wake(entry)
-        await(what = "giving up") { manager.wake.value is WakeState.NoAnswer }
-        assertEquals(entry, manager.wake.value?.entry)
-        val sent = wakeUps.size
-        assertTrue("asked more than once", sent > 1)
-        Thread.sleep(200); settle()
-        assertEquals("nothing more is sent", sent, wakeUps.size)
-        manager.dismissWake()
-        assertNull(manager.wake.value)
-    }
-
-    @Test
-    fun `waking can be stopped`() {
-        val pc = sleeping(packets = Int.MAX_VALUE)
-        manager.wake(manager.devices.value.single())
-        await(what = "the first packet") { wakeUps.isNotEmpty() }
-        manager.dismissWake()
-        pc.silent = false
-        Thread.sleep(300); settle()
-        assertNull(manager.wake.value)
-        assertEquals(ConnectionState.Disconnected, manager.connectionState.value)
-    }
-
-    @Test
-    fun `another PC at the address of the sleeping one is not mistaken for it`() {
-        val other = server()
-        build(listOf(pairedDevice(other, key = randomKey()).copy(wakeAddresses = listOf(card))))
-        await(what = "the list") { manager.devices.value.isNotEmpty() }
-        manager.wake(manager.devices.value.single())
-        await(what = "giving up") { manager.wake.value is WakeState.NoAnswer }
-        assertEquals(0, other.handshakes.get())
-    }
-
-    @Test
-    fun `a PC that has said nothing about waking is left alone`() {
-        val pc = server()
-        build(listOf(pairedDevice(pc)))
-        await(what = "the list") { manager.devices.value.isNotEmpty() }
-        manager.wake(manager.devices.value.single())
-        assertNull(manager.wake.value)
-        assertTrue(wakeUps.isEmpty())
-    }
-
-    @Test
-    fun `how to wake a PC is remembered from what it says, and kept when it says nothing`() {
-        val pc = server(hostInfo = byteArrayOf(0x82.toByte(), 1, 2, 2, 1, 0, 1, 0xA0.toByte(), 0xB1.toByte(), 0xC2.toByte(), 0xD3.toByte(), 0xE4.toByte(), 0xF5.toByte()))
-        build(listOf(pairedDevice(pc)))
-        manager.connect(entryFor(pc, paired = true, key = pc.publicKeyBase64))
-        await(what = "the address") { store.all().single().wakeAddresses == listOf(card) }
-
-        val quiet = server()
-        build(listOf(pairedDevice(quiet).copy(wakeAddresses = listOf(card))))
-        discovery.found(announced(quiet))
-        manager.connect(entryFor(quiet, paired = true, key = quiet.publicKeyBase64))
-        await(what = "what it runs") { store.all().single().osName == "WINDOWS" }
-        assertEquals(listOf(card), store.all().single().wakeAddresses)
-    }
-
-    // ── Only the Wake button wakes ───────────────────────────────────
 
     /** Lets time pass in which nothing should happen. */
     private fun quietly(ms: Long = 500) {
@@ -467,30 +385,42 @@ class ConnectionManagerTest {
     private fun failure() = (manager.connectionState.value as? ConnectionState.Failed)?.reason
 
     @Test
-    fun `choosing a sleeping PC sends it nothing and says that it sleeps`() {
-        val pc = sleeping(packets = Int.MAX_VALUE)
+    fun `a PC that was chosen while it slept is said to sleep, and connected to when it is heard`() {
+        val pc = sleeping()
         manager.connect(manager.devices.value.single())
         await(what = "the answer") { failure() == FailureReason.ASLEEP }
-        manager.retry()
+        assertEquals(pc.publicKeyBase64, manager.activeId.value)
+        assertTrue("listening for it", discovery.started)
+
+        // Until it is heard it is left alone.
+        val asked = pc.datagrams.get()
         manager.onAppForegrounded()
         manager.dispatch(InputEvent.Click)
         quietly()
-        assertEquals(0, pc.datagrams.get())
-        assertTrue(wakeUps.isEmpty())
-        assertEquals(pc.publicKeyBase64, manager.activeId.value)
-    }
+        assertEquals(asked, pc.datagrams.get())
 
-    @Test
-    fun `a PC that was chosen while it slept is connected to when it is heard`() {
-        val pc = sleeping(packets = Int.MAX_VALUE)
-        manager.connect(manager.devices.value.single())
-        await(what = "the answer") { failure() == FailureReason.ASLEEP }
-        assertTrue("listening for it", discovery.started)
         pc.silent = false
         discovery.found(announced(pc))
         awaitConnected()
-        assertTrue("no wake-up packet was needed", wakeUps.isEmpty())
         await(what = "the end of the listening") { !discovery.started }
+    }
+
+    @Test
+    fun `a PC that is not seen on the network but answers is connected to by choosing it`() {
+        val pc = server()
+        build(listOf(pairedDevice(pc)))
+        await(what = "the list") { manager.devices.value.isNotEmpty() }
+        manager.connect(manager.devices.value.single())
+        awaitConnected()
+    }
+
+    @Test
+    fun `a PC on another network is said to be there, and not to sleep`() {
+        sleeping(phone = "192.168.1.7")
+        manager.connect(manager.devices.value.single())
+        await(what = "the answer") { failure() != null }
+        quietly(100)
+        assertEquals(FailureReason.UNREACHABLE, failure())
     }
 
     @Test
@@ -533,7 +463,7 @@ class ConnectionManagerTest {
 
     @Test
     fun `a sleeping PC that the person put away does not come back by itself`() {
-        val pc = sleeping(packets = Int.MAX_VALUE)
+        val pc = sleeping()
         manager.connect(manager.devices.value.single())
         await(what = "the answer") { failure() == FailureReason.ASLEEP }
         manager.disconnect()
@@ -547,25 +477,15 @@ class ConnectionManagerTest {
 
     @Test
     fun `listening for a sleeping PC pauses while the app is not on screen`() {
-        sleeping(packets = Int.MAX_VALUE)
+        sleeping()
         manager.connect(manager.devices.value.single())
-        await(what = "the listening") { discovery.started }
+        await(what = "the listening") { failure() == FailureReason.ASLEEP && discovery.started }
         manager.onAppBackgrounded()
         settle()
         assertTrue(!discovery.started)
         manager.onAppForegrounded()
         settle()
         assertTrue(discovery.started)
-    }
-
-    @Test
-    fun `an online PC is connected to by choosing it, whatever it said about waking`() {
-        val pc = server()
-        build(listOf(pairedDevice(pc).copy(wakeAddresses = listOf(card))))
-        discovery.found(announced(pc))
-        await(what = "the list") { manager.devices.value.singleOrNull()?.online == true }
-        manager.connect(manager.devices.value.single())
-        awaitConnected()
     }
 
     // ── The device list and automatic connection ─────────────────────

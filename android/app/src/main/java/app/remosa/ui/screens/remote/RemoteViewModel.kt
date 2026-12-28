@@ -12,7 +12,6 @@ import app.remosa.core.files.PcFile
 import app.remosa.core.host.HostInfo
 import app.remosa.core.host.HostProfile
 import app.remosa.core.host.ShortcutId
-import app.remosa.connection.WakeState
 import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.FailureReason
 import app.remosa.core.trust.DeviceEntry
@@ -47,8 +46,6 @@ data class RemoteUiState(
     val pcClipboard: String? = null,
     /** The PC in use, if it went to sleep or was never awake. */
     val asleep: DeviceEntry? = null,
-    /** A PC being woken, or that would not wake. */
-    val wake: WakeState? = null,
 ) {
     val connected: Boolean get() = connection is ConnectionState.Connected
     val transport: ConnectionState.Transport?
@@ -86,9 +83,6 @@ interface RemoteActions {
     /** Puts a shortcut on the Commands page, or takes it off. */
     fun showShortcut(id: ShortcutId, shown: Boolean)
 
-    /** The only thing that may wake a PC. */
-    fun wake(entry: DeviceEntry)
-    fun dismissWake()
 
     companion object {
         /** Does nothing; for previews and tests. */
@@ -100,8 +94,6 @@ interface RemoteActions {
             override fun dismissPcClipboard() = Unit
             override fun mediaVisible(visible: Boolean) = Unit
             override fun showShortcut(id: ShortcutId, shown: Boolean) = Unit
-            override fun wake(entry: DeviceEntry) = Unit
-            override fun dismissWake() = Unit
         }
     }
 }
@@ -143,10 +135,10 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application),
     private val current = combine(manager.devices, manager.activeId) { devices, id -> devices.firstOrNull { it.id == id } }
 
     val state: StateFlow<RemoteUiState> = combine(
-        connectionPart, manager.nowPlayingState, manager.pcClipboard, current, manager.wake,
-    ) { base, nowPlaying, clipboard, pc, wake ->
+        connectionPart, manager.nowPlayingState, manager.pcClipboard, current,
+    ) { base, nowPlaying, clipboard, pc ->
         val asleep = (base.connection as? ConnectionState.Failed)?.reason == FailureReason.ASLEEP
-        base.copy(nowPlaying = nowPlaying, pcClipboard = clipboard, asleep = pc.takeIf { asleep }, wake = wake)
+        base.copy(nowPlaying = nowPlaying, pcClipboard = clipboard, asleep = pc.takeIf { asleep })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RemoteUiState())
 
     /** The PC's screen, while it is watched, and the pointer on it. */
@@ -172,8 +164,6 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application),
     val keyboard = KeyboardSession { manager.dispatch(it) }
 
     override fun send(event: InputEvent) = manager.dispatch(event)
-    override fun wake(entry: DeviceEntry) = manager.wake(entry)
-    override fun dismissWake() = manager.dismissWake()
 
     /** Puts the phone's clipboard on the PC and pastes it there. */
     override fun pasteFromPhone() {

@@ -45,8 +45,8 @@ enum class FailureReason {
     UNREACHABLE,
 
     /**
-     * Nothing is heard from the PC, or it said that it is going to sleep. Nothing is sent to it: only the Wake
-     * button may do that, since anything that reaches a sleeping PC might wake it.
+     * Nothing is heard from the PC, or it said that it is going to sleep. Nothing is sent to it unless the person
+     * asks for it, since anything that reaches a sleeping PC might wake it.
      */
     ASLEEP,
 

@@ -424,12 +424,6 @@ fn need(buf: &[u8], expected: usize) -> Result<(), ProtocolError> {
     Ok(())
 }
 
-/// The hardware address of a network card.
-pub type MacAddress = [u8; 6];
-
-/// Most network cards a server names in [`HostInfo::wake`].
-pub const MAX_WAKE_ADDRESSES: usize = 4;
-
 /// What a server tells a phone about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HostInfo {
@@ -438,9 +432,6 @@ pub struct HostInfo {
     pub capabilities: u8,
     /// Server version as `(major, minor, patch)`.
     pub version: (u8, u8, u8),
-    /// The network cards a wake-up packet can be addressed to while the computer sleeps, the likeliest first.
-    /// At most [`MAX_WAKE_ADDRESSES`] are sent.
-    pub wake: Vec<MacAddress>,
 }
 
 impl HostInfo {
@@ -934,11 +925,6 @@ impl ServerMessage {
                 buf.put_u8(info.version.0);
                 buf.put_u8(info.version.1);
                 buf.put_u8(info.version.2);
-                let wake = &info.wake[..info.wake.len().min(MAX_WAKE_ADDRESSES)];
-                buf.put_u8(wake.len() as u8);
-                for address in wake {
-                    buf.put_slice(address);
-                }
                 Ok(())
             }
             Self::ScreenInfo(info) => {
@@ -1079,7 +1065,7 @@ impl ServerMessage {
                 }))
             }
             MSG_TYPE_HOST_INFO => {
-                // Later versions may append fields; read what we know and ignore the rest.
+                // What follows is ignored: servers up to 2.5.0 named their network cards there.
                 if buf.len() < 5 {
                     return Err(ProtocolError::BufferTooShort {
                         expected: 5,
@@ -1089,20 +1075,10 @@ impl ServerMessage {
                 let os = HostOs::from(buf.get_u8());
                 let capabilities = buf.get_u8();
                 let version = (buf.get_u8(), buf.get_u8(), buf.get_u8());
-                // Earlier servers stop here. A list that was cut short is read as far as it goes.
-                let count = if buf.is_empty() { 0 } else { buf.get_u8() };
-                let wake = buf
-                    .as_chunks::<{ size_of::<MacAddress>() }>()
-                    .0
-                    .iter()
-                    .take(usize::from(count).min(MAX_WAKE_ADDRESSES))
-                    .copied()
-                    .collect();
                 Ok(Self::HostInfo(HostInfo {
                     os,
                     capabilities,
                     version,
-                    wake,
                 }))
             }
             MSG_TYPE_SCREEN_INFO => {
@@ -1513,53 +1489,19 @@ mod tests {
             os: HostOs::Windows,
             capabilities: capabilities::CLIPBOARD,
             version: (2, 1, 7),
-            wake: vec![[0xA0, 1, 2, 3, 4, 5], [0xB0, 6, 7, 8, 9, 10]],
         };
         let mut buf = BytesMut::new();
         ServerMessage::HostInfo(info.clone())
             .encode(&mut buf)
             .unwrap();
-        // [type][os][caps][major][minor][patch][number of cards]([card])*
-        assert_eq!(
-            &buf[..],
-            &[0x82, 1, 0x02, 2, 1, 7, 2, 0xA0, 1, 2, 3, 4, 5, 0xB0, 6, 7, 8, 9, 10]
-        );
+        // [type][os][caps][major][minor][patch]
+        assert_eq!(&buf[..], &[0x82, 1, 0x02, 2, 1, 7]);
         assert_eq!(
             ServerMessage::decode(&buf).unwrap(),
             ServerMessage::HostInfo(info.clone())
         );
         assert!(info.supports(capabilities::CLIPBOARD));
         assert!(!info.supports(capabilities::NOW_PLAYING));
-    }
-
-    #[test]
-    fn host_info_names_no_more_network_cards_than_fit() {
-        let info = HostInfo {
-            wake: vec![[1; 6]; 9],
-            ..HostInfo::default()
-        };
-        let mut buf = BytesMut::new();
-        ServerMessage::HostInfo(info).encode(&mut buf).unwrap();
-        let ServerMessage::HostInfo(read) = ServerMessage::decode(&buf).unwrap() else {
-            panic!("expected host info");
-        };
-        assert_eq!(read.wake.len(), MAX_WAKE_ADDRESSES);
-    }
-
-    #[test]
-    fn host_info_from_a_server_that_names_no_network_cards_or_is_cut_short() {
-        for (tail, wake) in [
-            (&[][..], vec![]),
-            (&[0], vec![]),
-            (&[2, 1, 2, 3, 4, 5, 6, 7], vec![[1, 2, 3, 4, 5, 6]]),
-        ] {
-            let mut bytes = vec![MSG_TYPE_HOST_INFO, 1, 0, 2, 0, 1];
-            bytes.extend_from_slice(tail);
-            let ServerMessage::HostInfo(info) = ServerMessage::decode(&bytes).unwrap() else {
-                panic!("expected host info");
-            };
-            assert_eq!(info.wake, wake);
-        }
     }
 
     #[test]
@@ -1570,7 +1512,6 @@ mod tests {
         };
         assert_eq!(info.os, HostOs::Windows);
         assert_eq!(info.version, (3, 0, 0));
-        assert!(info.wake.is_empty());
         assert!(info.supports(capabilities::NOW_PLAYING) && info.supports(capabilities::CLIPBOARD));
     }
 

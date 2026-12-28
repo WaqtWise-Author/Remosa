@@ -44,7 +44,6 @@ import app.remosa.core.screen.ScreenCursor
 import app.remosa.core.screen.ScreenState
 import app.remosa.core.screen.ScreenView
 import app.remosa.settings.AccentColor
-import app.remosa.connection.WakeState
 import app.remosa.settings.ThemeMode
 import app.remosa.settings.UserPreferences
 import app.remosa.ui.screens.devices.AddDeviceContent
@@ -133,10 +132,6 @@ class ScreenshotTest {
 
     @Test fun devices_list() = shot("devices-list") {
         DevicesScreen(Fixtures.devicesList, DevicesActions.None, onOpenRemote = {}, nowMs = Fixtures.NOW)
-    }
-
-    @Test fun devices_waking() = shot("devices-waking") {
-        DevicesScreen(Fixtures.devicesList.copy(wake = WakeState.Waking(Fixtures.tower)), DevicesActions.None, onOpenRemote = {}, nowMs = Fixtures.NOW)
     }
 
     @Test fun devices_list_dark() = shot("devices-list-dark", dark = true) {
@@ -340,10 +335,6 @@ class ScreenshotTest {
             ),
         ),
     )
-
-    @Test fun remote_waking() = shot("remote-waking", content = remote(app.remosa.ui.screens.remote.RemoteUiState(wake = WakeState.Waking(Fixtures.tower))))
-
-    @Test fun remote_not_woken() = shot("remote-not-woken", content = remote(app.remosa.ui.screens.remote.RemoteUiState(wake = WakeState.NoAnswer(Fixtures.tower))))
 
     @Test fun devices_asleep() = shot("devices-asleep") {
         val asleep = ConnectionState.Failed(Fixtures.tower.name, ConnectionState.Transport.WIFI, FailureReason.ASLEEP)

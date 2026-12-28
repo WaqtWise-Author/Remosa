@@ -60,10 +60,6 @@ class RemoteScreenTest {
         override fun dismissPcClipboard() {}
         override fun mediaVisible(visible: Boolean) {}
         override fun showShortcut(id: ShortcutId, shown: Boolean) { shortcutChoices += id to shown }
-        val woken = mutableListOf<app.remosa.core.trust.DeviceEntry>()
-        var wakesDismissed = 0
-        override fun wake(entry: app.remosa.core.trust.DeviceEntry) { woken += entry }
-        override fun dismissWake() { wakesDismissed++ }
     }
 
     /** The keyboard shares the same record of what was sent as everything else. */
@@ -105,38 +101,13 @@ class RemoteScreenTest {
     )
 
     @Test
-    fun `a sleeping PC leaves one thing to do, which is to wake it`() {
+    fun `a sleeping PC is said to sleep, and nothing is sent to it`() {
         show(asleep)
         compose.onNodeWithText(string(R.string.failure_asleep_title, Fixtures.tower.name)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.remote_mode_media)).assertDoesNotExist()
-        compose.onNodeWithText(string(R.string.remote_wake, Fixtures.tower.name)).performClick()
-        assertEquals(listOf(Fixtures.tower), actions.woken)
         assertTrue(sent.isEmpty())
         compose.onNodeWithText(string(R.string.remote_go_to_devices)).performClick()
         assertEquals(1, wentToDevices)
-    }
-
-    @Test
-    fun `a sleeping PC that never said how to wake it has no such button`() {
-        show(asleep.copy(asleep = Fixtures.tower.copy(wakeAddresses = emptyList())))
-        compose.onNodeWithText(string(R.string.remote_wake, Fixtures.tower.name)).assertDoesNotExist()
-    }
-
-    @Test
-    fun `waking can be watched and stopped from the remote`() {
-        show(RemoteUiState(wake = app.remosa.connection.WakeState.Waking(Fixtures.tower)))
-        compose.onNodeWithText(string(R.string.remote_waking, Fixtures.tower.name)).assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.devices_wake_stop)).performClick()
-        assertEquals(1, actions.wakesDismissed)
-    }
-
-    @Test
-    fun `a PC that did not wake says what to check and can be tried again from the remote`() {
-        show(RemoteUiState(wake = app.remosa.connection.WakeState.NoAnswer(Fixtures.tower)))
-        compose.onNodeWithText(string(R.string.devices_wake_failed_title, Fixtures.tower.name)).assertExists()
-        compose.onNodeWithText(string(R.string.devices_wake_help_1)).assertExists()
-        compose.onNodeWithText(string(R.string.remote_wake, Fixtures.tower.name)).activate()
-        assertEquals(listOf(Fixtures.tower), actions.woken)
     }
 
     // ── Shell ────────────────────────────────────────────────────────

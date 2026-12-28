@@ -57,7 +57,6 @@ fun ConnectionHero(
     onDisconnect: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
-    onWake: (() -> Unit)?,
     onFixBluetooth: (FailureReason) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -108,17 +107,12 @@ fun ConnectionHero(
                 // Not a fault, so it does not look like one.
                 StatusCard(
                     title = failureTitle(current.reason, current.deviceName),
-                    subtitle = if (onWake != null) failureBody(current.reason, current.deviceName) else stringResource(R.string.failure_lost_body),
+                    subtitle = failureBody(current.reason, current.deviceName),
                     transport = current.transport,
                     icon = Icons.Rounded.Bedtime,
                     container = MaterialTheme.colorScheme.surfaceContainerHigh,
                     content = MaterialTheme.colorScheme.onSurface,
-                    actions = {
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
-                        if (onWake != null) {
-                            PrimaryButton(onClick = onWake) { Text(stringResource(R.string.remote_wake, current.deviceName.orEmpty())) }
-                        }
-                    },
+                    actions = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
                 )
             } else {
                 FailureCard(current, onRetry, onDismiss, onFixBluetooth)
