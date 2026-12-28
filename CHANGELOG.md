@@ -2,6 +2,12 @@
 
 All notable changes are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com), and the project uses [Semantic Versioning](https://semver.org). The Android app, the desktop app and server and the git tag share one version number.
 
+## [Unreleased]
+
+### Fixed
+
+- **Windows:** *Start with Windows*, *Show a new code* and *Quit Remosa* on the program's page answered "This request did not come from the Remosa page" and did nothing.
+
 ## [2.5.0] - 2026-12-25
 
 ### Added

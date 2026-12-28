@@ -222,7 +222,9 @@ fn serve(server: &tiny_http::Server, context: &Context) {
         add("Content-Type", reply.content_type);
         add("Cache-Control", "no-store");
         add("X-Content-Type-Options", "nosniff");
-        add("Referrer-Policy", "no-referrer");
+        // The address holds the secret, so no other site is told it. Not "no-referrer": with that a browser says
+        // "Origin: null" when it posts this page's own forms, and they would be refused as not coming from it.
+        add("Referrer-Policy", "same-origin");
         add("Cross-Origin-Resource-Policy", "same-origin");
         add(
             "Content-Security-Policy",
@@ -1395,7 +1397,8 @@ mod tests {
         assert!(lower.contains("content-security-policy: default-src 'none'"));
         assert!(lower.contains("cache-control: no-store"));
         assert!(lower.contains("x-content-type-options: nosniff"));
-        assert!(lower.contains("referrer-policy: no-referrer"));
+        // With "no-referrer" a browser posts the page's own forms with "Origin: null", and they are refused.
+        assert!(lower.contains("referrer-policy: same-origin\r\n"));
         assert!(page.contains("<svg"));
 
         // A page on another site that has made the browser connect here through its own name.
