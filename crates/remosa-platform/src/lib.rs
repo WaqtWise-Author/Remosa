@@ -11,6 +11,7 @@
 //! * [`netif`]: enumerate local IPv4 networks for discovery.
 //! * [`paths`]: where per-user configuration lives.
 //! * [`autostart`]: starting at login.
+//! * [`taskbar`]: what colour the taskbar is.
 //! * [`session`], [`pipe`], [`elevate`], [`folders`]: what the sign-in screen service needs of Windows.
 
 #[cfg(not(windows))]
@@ -34,6 +35,7 @@ pub mod pipe;
 pub mod power;
 pub mod screen;
 pub mod session;
+pub mod taskbar;
 mod wide;
 
 pub use backend::{InputBackend, InputCall, PlatformError, RecordingBackend, Result};

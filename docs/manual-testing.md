@@ -113,6 +113,8 @@ Do this on Windows 10 and 11 if you can, with the file the release workflow made
 - [ ] **All:** the page shows the version beside **Updates**, and **Releases** opens the right page; "This PC" shows where the log file is, that file exists and holds readable lines (and no text you typed while testing the keyboard). Ask for the same log after typing a distinctive sentence from the phone, and look for it in the file: it must not be there.
 - [ ] **All:** *Quit* from the menu or the page stops Remosa, and keys a phone was holding are released. `remosa --quit` from a terminal does the same.
 - [ ] **All:** the page with the QR code opens from the menu or the icon's left click, counts its five minutes down, shows a new code on a reload, and says when a phone has paired. It does not open from another computer (try the address with this PC's network name instead of `127.0.0.1`: it is refused).
+- [ ] *Monochrome tray icon* on: the icon is white on a dark taskbar and black on a light one, and follows within a few seconds when *Settings → Colors* changes. It is sharp at 100 %, 125 % and 150 %.
+- [ ] *Tray icon* off: the icon goes at once and stays away after a restart of the PC. Starting Remosa from the Start menu opens the page, where it can be turned on again.
 
 ## The sign-in screen
 

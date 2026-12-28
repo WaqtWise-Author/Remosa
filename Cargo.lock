@@ -2318,6 +2318,8 @@ dependencies = [
  "remosa-server",
  "remosa-signin",
  "remosa-update",
+ "serde",
+ "serde_json",
  "tao",
  "tiny_http",
  "tokio",

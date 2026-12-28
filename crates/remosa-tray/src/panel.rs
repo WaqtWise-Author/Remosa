@@ -15,6 +15,7 @@
 //!  - a request that changes something (a POST) must come from this page, by its `Origin`;
 //!  - the page loads nothing from anywhere else and a strict content policy says so.
 
+use crate::look::Look;
 use crate::signin::SignInView;
 use qrcode::render::svg;
 use qrcode::{EcLevel, QrCode};
@@ -47,6 +48,10 @@ pub trait Control: Send + Sync + 'static {
     /// Turns that on (or brings it up to date) or off. Windows asks for an administrator first, so it does not wait:
     /// the page watches [`Control::sign_in`].
     fn set_sign_in(&self, on: bool);
+    /// Whether there is a tray icon, and which.
+    fn look(&self) -> Look;
+    fn set_icon_shown(&self, on: bool) -> Result<(), String>;
+    fn set_icon_monochrome(&self, on: bool) -> Result<(), String>;
     fn quit(&self);
 }
 
@@ -294,6 +299,20 @@ fn respond(context: &Context, request: &Request) -> Reply {
             context.control.set_sign_in(on);
             Reply::text(204, "")
         }
+        (Method::Post, "tray-icon") => {
+            let on = query.split('&').any(|pair| pair == "on=1");
+            match context.control.set_icon_shown(on) {
+                Ok(()) => Reply::text(204, ""),
+                Err(message) => Reply::text(500, &message),
+            }
+        }
+        (Method::Post, "mono-icon") => {
+            let on = query.split('&').any(|pair| pair == "on=1");
+            match context.control.set_icon_monochrome(on) {
+                Ok(()) => Reply::text(204, ""),
+                Err(message) => Reply::text(500, &message),
+            }
+        }
         (Method::Post, "autostart") => {
             let on = query.split('&').any(|pair| pair == "on=1");
             match context.control.set_autostart(on) {
@@ -331,15 +350,18 @@ impl Context {
 
     fn status_json(&self) -> Reply {
         let status = self.control.status();
+        let look = self.control.look();
         Reply {
             status: 200,
             content_type: "application/json",
             body: format!(
-                "{{\"paired\":{},\"connected\":{},\"update\":{},\"sign_in\":{}}}",
+                "{{\"paired\":{},\"connected\":{},\"update\":{},\"sign_in\":{},\"icon\":{{\"shown\":{},\"monochrome\":{}}}}}",
                 status.paired,
                 status.connected,
                 update_json(&self.control.update()),
                 sign_in_json(&self.control.sign_in()),
+                look.shown,
+                look.monochrome,
             )
             .into_bytes(),
             location: None,
@@ -375,6 +397,7 @@ impl Context {
             paired: status.paired,
             connected: status.connected,
             autostart,
+            look: self.control.look(),
         }))
     }
 
@@ -418,6 +441,7 @@ struct PageData<'a> {
     paired: usize,
     connected: usize,
     autostart: bool,
+    look: Look,
 }
 
 /// A JSON string: quoted, with what a string may not hold written out.
@@ -574,6 +598,14 @@ fn render_page(data: &PageData<'_>) -> String {
 <form method=\"post\" action=\"autostart?on={toggle_value}\"><button type=\"submit\" class=\"switch\" role=\"switch\" aria-checked=\"{toggle_state}\" aria-labelledby=\"autostart-name\"></button></form>\n\
 </div>\n\
 <div class=\"row\">\n\
+<div><h2 id=\"tray-icon-name\">Tray icon</h2><p>Without it, start Remosa again from the Start menu to see this page.</p></div>\n\
+<button type=\"button\" id=\"tray-icon\" class=\"switch\" role=\"switch\" aria-checked=\"{icon_shown}\" aria-labelledby=\"tray-icon-name\"></button>\n\
+</div>\n\
+<div class=\"row\">\n\
+<div><h2 id=\"mono-icon-name\">Monochrome tray icon</h2><p>White or black, to match the taskbar.</p></div>\n\
+<button type=\"button\" id=\"mono-icon\" class=\"switch\" role=\"switch\" aria-checked=\"{icon_monochrome}\" aria-labelledby=\"mono-icon-name\"></button>\n\
+</div>\n\
+<div class=\"row\">\n\
 <div><h2>Sign-in screen</h2><p id=\"sign-in-text\"></p></div>\n\
 <div class=\"keys\"><button type=\"button\" id=\"sign-in-button\" hidden></button>\n\
 <button type=\"button\" id=\"sign-in-off\" hidden>Turn off</button></div>\n\
@@ -615,6 +647,8 @@ fn render_page(data: &PageData<'_>) -> String {
         }),
         name = escape(data.name),
         fingerprint = escape(data.fingerprint),
+        icon_shown = data.look.shown,
+        icon_monochrome = data.look.monochrome,
         paired = data.paired,
         seconds = data.seconds,
     )
@@ -668,6 +702,7 @@ mod tests {
         installs: AtomicUsize,
         sign_in: Mutex<SignInView>,
         sign_in_asked: Mutex<Vec<bool>>,
+        look: Mutex<Look>,
         names: Mutex<Vec<String>>,
         addresses: Mutex<Vec<std::net::Ipv4Addr>>,
     }
@@ -692,6 +727,7 @@ mod tests {
                     message: None,
                 }),
                 sign_in_asked: Mutex::default(),
+                look: Mutex::default(),
                 names: Mutex::new(Vec::new()),
                 addresses: Mutex::new(vec![
                     std::net::Ipv4Addr::new(192, 168, 1, 20),
@@ -748,6 +784,20 @@ mod tests {
         }
         fn set_sign_in(&self, on: bool) {
             self.sign_in_asked.lock().unwrap().push(on);
+        }
+        fn look(&self) -> Look {
+            *self.look.lock().unwrap()
+        }
+        fn set_icon_shown(&self, on: bool) -> Result<(), String> {
+            if self.failing_autostart.load(Ordering::SeqCst) {
+                return Err("the disk is full".into());
+            }
+            self.look.lock().unwrap().shown = on;
+            Ok(())
+        }
+        fn set_icon_monochrome(&self, on: bool) -> Result<(), String> {
+            self.look.lock().unwrap().monochrome = on;
+            Ok(())
         }
         fn quit(&self) {
             self.quit.store(true, Ordering::SeqCst);
@@ -871,7 +921,7 @@ mod tests {
         let ctx = context(&fake);
         let status = body(&respond(&ctx, &get("/SECRET/status.json")));
         assert!(
-            status.ends_with(",\"sign_in\":{\"state\":\"off\",\"message\":null}}"),
+            status.contains(",\"sign_in\":{\"state\":\"off\",\"message\":null},"),
             "{status}"
         );
         *fake.sign_in.lock().unwrap() = SignInView {
@@ -880,9 +930,8 @@ mod tests {
         };
         let status = body(&respond(&ctx, &get("/SECRET/status.json")));
         assert!(
-            status.ends_with(
-                ",\"sign_in\":{\"state\":\"problem\",\"message\":\"a \\\"reason\\\"\"}}"
-            ),
+            status
+                .contains(",\"sign_in\":{\"state\":\"problem\",\"message\":\"a \\\"reason\\\"\"},"),
             "{status}"
         );
 
@@ -907,6 +956,38 @@ mod tests {
             "{}",
             body(&reply)
         );
+    }
+
+    #[test]
+    fn the_tray_icon_is_chosen_on_the_page_and_only_there() {
+        let fake = Fake::new();
+        let ctx = context(&fake);
+        let icon = || {
+            let status = body(&respond(&ctx, &get("/SECRET/status.json")));
+            status[status.find("\"icon\":").expect("it is there")..].to_owned()
+        };
+        let switched = |id: &str| {
+            let page = body(&respond(&ctx, &get("/SECRET/")));
+            let button = &page[page.find(&format!("id=\"{id}\"")).expect(id)..];
+            button[..button.find('>').unwrap()].contains("aria-checked=\"true\"")
+        };
+        assert_eq!(icon(), "\"icon\":{\"shown\":true,\"monochrome\":false}}");
+        assert!(switched("tray-icon") && !switched("mono-icon"));
+
+        assert_eq!(respond(&ctx, &post("/SECRET/mono-icon?on=1")).status, 204);
+        assert_eq!(respond(&ctx, &post("/SECRET/tray-icon?on=0")).status, 204);
+        assert_eq!(icon(), "\"icon\":{\"shown\":false,\"monochrome\":true}}");
+        assert!(!switched("tray-icon") && switched("mono-icon"));
+
+        for path in ["/SECRET/mono-icon?on=0", "/SECRET/tray-icon?on=1"] {
+            let mut foreign = post(path);
+            foreign.origin = Some("http://evil.example".into());
+            assert_eq!(respond(&ctx, &foreign).status, 403, "{path}");
+            assert_eq!(respond(&ctx, &get(path)).status, 404, "{path}");
+        }
+        fake.failing_autostart.store(true, Ordering::SeqCst);
+        assert_eq!(respond(&ctx, &post("/SECRET/tray-icon?on=1")).status, 500);
+        assert_eq!(icon(), "\"icon\":{\"shown\":false,\"monochrome\":true}}");
     }
 
     #[test]

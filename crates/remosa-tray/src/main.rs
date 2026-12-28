@@ -12,6 +12,7 @@ mod fatal;
 mod icon;
 mod instance;
 mod logging;
+mod look;
 mod panel;
 mod signin;
 mod status;

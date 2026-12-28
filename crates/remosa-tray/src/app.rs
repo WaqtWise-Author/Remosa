@@ -4,11 +4,12 @@
 use crate::fatal;
 use crate::instance;
 use crate::logging;
+use crate::look::{Kept, Look};
 use crate::panel::{Control, Identity, Panel, PanelStatus, UpdateView};
 use crate::signin::{SignIn, SignInView};
 use crate::status;
 use crate::tray::{self, Command, Commands, Menu};
-use remosa_platform::autostart;
+use remosa_platform::{autostart, taskbar};
 use remosa_protocol::REMOSA_PORT;
 use remosa_server::launch::{self, Input};
 use remosa_server::pairing::DEFAULT_INVITATION_TTL;
@@ -195,6 +196,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
     let stopping = Arc::clone(&stop_server);
     let serving = runtime.spawn(server.run(async move { stopping.notified().await }));
 
+    let look = Kept::in_folder(&config_dir);
     let shared = Arc::new(Shared {
         runtime: runtime.handle().clone(),
         server: handle,
@@ -207,6 +209,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
         quitting: AtomicBool::new(false),
         updater: OnceLock::new(),
         sign_in,
+        look,
     });
     let restart = Arc::downgrade(&shared);
     let _ = shared
@@ -287,6 +290,8 @@ struct Shared {
     updater: OnceLock<Arc<Updater>>,
     /// The service that types on the sign-in screen, if it is installed.
     sign_in: SignIn,
+    /// Whether there is a tray icon, and which.
+    look: Kept,
 }
 
 impl Shared {
@@ -327,10 +332,16 @@ impl Shared {
 
     /// What the menu says right now.
     async fn menu(&self) -> Menu {
+        // Without the page there would be no way back to the program, so then the icon is there in any case.
+        let look = match *self.page.lock().unwrap() {
+            Some(_) => self.look.get(),
+            None => Look::default(),
+        };
         Menu {
             status: status::describe(&self.server.status().await),
             autostart: autostart::is_enabled(),
             update: status::update_label(&self.updater().state()),
+            icon: look.style(taskbar::is_light()),
         }
     }
 
@@ -476,6 +487,22 @@ impl Control for Controls {
 
     fn set_sign_in(&self, on: bool) {
         self.0.sign_in.set(on);
+    }
+
+    fn look(&self) -> Look {
+        self.0.look.get()
+    }
+
+    fn set_icon_shown(&self, on: bool) -> Result<(), String> {
+        let saved = self.0.look.change(|look| look.shown = on);
+        self.0.refresh_menu();
+        saved
+    }
+
+    fn set_icon_monochrome(&self, on: bool) -> Result<(), String> {
+        let saved = self.0.look.change(|look| look.monochrome = on);
+        self.0.refresh_menu();
+        saved
     }
 
     fn quit(&self) {

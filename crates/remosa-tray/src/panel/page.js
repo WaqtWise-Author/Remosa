@@ -31,6 +31,21 @@
   checkButton.addEventListener('click', function () { checkButton.disabled = true; post('check-updates'); });
   autoButton.addEventListener('click', function () { post('auto-updates?on=' + (autoIsOn ? '0' : '1')); });
 
+  // The switches about the tray icon: each shows what the program last said, and asks for the other.
+  var iconSwitches = { 'tray-icon': 'shown', 'mono-icon': 'monochrome' };
+  Object.keys(iconSwitches).forEach(function (id) {
+    var button = document.getElementById(id);
+    button.addEventListener('click', function () {
+      post(id + '?on=' + (button.getAttribute('aria-checked') === 'true' ? '0' : '1')).then(poll);
+    });
+  });
+
+  function showIcon(icon) {
+    Object.keys(iconSwitches).forEach(function (id) {
+      document.getElementById(id).setAttribute('aria-checked', icon[iconSwitches[id]] ? 'true' : 'false');
+    });
+  }
+
   var signInText = document.getElementById('sign-in-text');
   var signInButton = document.getElementById('sign-in-button');
   var signInOff = document.getElementById('sign-in-off');
@@ -197,6 +212,7 @@
           : (s.paired > 0 ? s.paired + (s.paired === 1 ? ' phone is paired.' : ' phones are paired.') : 'No phone is paired yet.');
         if (s.update) showUpdate(s.update);
         if (s.sign_in) showSignIn(s.sign_in);
+        if (s.icon) showIcon(s.icon);
         if (s.paired > startPaired && !finished) {
           finished = true;
           card.hidden = true;

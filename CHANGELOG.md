@@ -4,6 +4,11 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **Windows:** *Monochrome tray icon* on the program's page: the icon in white or black, to match the taskbar.
+- **Windows:** *Tray icon* on the program's page takes the icon away. Starting Remosa again from the Start menu still opens the page.
+
 ### Removed
 
 - Waking a sleeping PC over the network: the *Wake* buttons on the phone, and *Waking this PC* on the program's page. It needs a PC that is connected by cable. The phone still says when the PC sleeps, and connects by itself once it is back.

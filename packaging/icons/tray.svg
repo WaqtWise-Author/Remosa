@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="13 13 82 82" width="512" height="512">
+  <!-- The R of icon.svg by itself, for the tray in one colour. Only where it is drawn counts: the program puts the colour
+       in. The gap around the pointer keeps the two apart without a second colour. -->
+  <defs>
+    <path id="pointer" d="M53.43,49.27L53.43,85.15L62.99,76.65L69.37,91L77.61,87.28L71.23,73.19L83.46,72.13Z"/>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="108" height="108">
+      <rect width="108" height="108" fill="#fff"/>
+      <use xlink:href="#pointer" fill="#000" stroke="#000" stroke-width="9" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <path d="M24.54,83.85L24.54,23.51Q24.54,20.81 26.45,18.91Q28.35,17 31.05,17L54.78,17Q64.89,17 72.04,24.15Q79.19,31.3 79.19,41.41Q79.19,51.38 72.23,58.47L61.71,50.46Q62.29,50.01 62.84,49.46Q66.17,46.13 66.17,41.41Q66.17,36.69 62.84,33.35Q59.5,30.02 54.78,30.02L37.56,30.02L37.56,52.8L49.36,52.8L49.36,65.82L37.56,65.82L37.56,83.85Q37.56,86.55 35.65,88.45Q33.75,90.36 31.05,90.36Q28.35,90.36 26.45,88.45Q24.54,86.55 24.54,83.85Z" fill="#fff" mask="url(#gap)"/>
+  <use xlink:href="#pointer" fill="#fff"/>
+</svg>

@@ -3,6 +3,7 @@
 //! The interface is small, and the Windows side of it sits behind it: a status line, "Pair a phone", the item
 //! about updates, "Start with Windows" and "Quit". The rest of the program only knows [`run`].
 
+use crate::icon::Style;
 use std::sync::Arc;
 
 mod windows;
@@ -19,13 +20,15 @@ pub enum Command {
     Quit,
 }
 
-/// What the menu shows.
+/// What the tray shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Menu {
     pub status: String,
     pub autostart: bool,
     /// The words for the menu item about updates: "Check for updates…", or "Update to 2.0.1…".
     pub update: String,
+    /// The icon, or none to have nothing in the tray.
+    pub icon: Option<Style>,
 }
 
 /// Called, from any thread, when the person chooses something.
