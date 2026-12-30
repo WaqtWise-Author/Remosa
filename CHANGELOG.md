@@ -2,6 +2,12 @@
 
 All notable changes are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com), and the project uses [Semantic Versioning](https://semver.org). The Android app, the desktop app and server and the git tag share one version number.
 
+## [2.7.0] - 2026-12-30
+
+### Changed
+
+- **Android:** the app connects by itself every time it comes to the front, to the PC you used last, and stays on the page you were on: after the screen was off, after another app, and when it is opened (which leads to the Remote). It asks the PC directly, for a few seconds. Before, it only waited to hear the PC, and when it was opened it connected only on the *Devices* page. A PC you disconnected yourself stays disconnected until you choose it or open the app anew. *Settings → Connection → Connect automatically* turns this off.
+
 ## [2.6.0] - 2026-12-28
 
 ### Added
