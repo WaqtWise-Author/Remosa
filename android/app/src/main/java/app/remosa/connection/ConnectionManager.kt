@@ -23,6 +23,7 @@ import app.remosa.core.input.InputDispatcher
 import app.remosa.core.input.InputEvent
 import app.remosa.core.media.NowPlayingClient
 import app.remosa.core.media.NowPlayingState
+import app.remosa.core.connection.LivenessMonitor
 import app.remosa.core.files.FilesClient
 import app.remosa.core.screen.ScreenClient
 import app.remosa.core.trust.DeviceEntry
@@ -62,6 +63,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -87,12 +89,13 @@ class ConnectionManager internal constructor(
     private val store: TrustStore,
     private val discovery: DeviceDiscovery,
     private val lan: LanNetworks = LanNetworks(app),
-    wifiTiming: WifiInputDispatcher.Timing = WifiInputDispatcher.Timing(),
+    private val wifiTiming: WifiInputDispatcher.Timing = WifiInputDispatcher.Timing(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     /** The phone's own networks, to say whether a PC that does not answer is on the same one. */
     private val localNetworks: LocalNetworks = SystemLocalNetworks,
     /** How long Windows may take to end after it was asked to. What is heard of it until then does not count. */
     private val endingTakesMs: Long = 15_000,
+    newMonitor: () -> LivenessMonitor = { LivenessMonitor() },
 ) {
 
     private val settings = SettingsRepository(app)
@@ -114,6 +117,7 @@ class ConnectionManager internal constructor(
         onServerMessage = { onServerMessage(it) },
         localNetworks = localNetworks,
         whenHeard = ::whenHeard,
+        newMonitor = newMonitor,
     )
     private val bluetooth = BluetoothInputDispatcher(hid)
 
@@ -179,9 +183,12 @@ class ConnectionManager internal constructor(
     private var connectJob: Job? = null
     private var retry: (() -> Unit)? = null
     private var discoveryWanted = false
-    private var autoConnectDone = false
     private var userDisconnected = false
     private var onScreen = true
+
+    /** Asking for the PC that was used last, because the app is on screen again. */
+    private var returning: Job? = null
+    private var returnedAtMs: Long? = null
 
     init {
         scope.launch(Dispatchers.IO) {
@@ -192,7 +199,6 @@ class ConnectionManager internal constructor(
             _paired.value = store.all()
         }
         observeConnectionState()
-        observeAutoConnect()
         observeReturn()
         observeNetwork()
         scope.launch { bluetooth.untypeableCharacters.collect { _notices.tryEmit(Notice.UntypeableText(it)) } }
@@ -215,6 +221,7 @@ class ConnectionManager internal constructor(
     private fun updateDiscovery() {
         val waiting = when (val state = wifi.connectionState.value) {
             is ConnectionState.Reconnecting -> true
+            is ConnectionState.Connecting -> returning?.isActive == true
             is ConnectionState.Failed -> onScreen && !userDisconnected && state.reason in COMES_BACK
             else -> false
         }
@@ -567,13 +574,71 @@ class ConnectionManager internal constructor(
         scope.launch(Dispatchers.IO) { store.resetLocalIdentity() }
     }
 
-    /** Called when the app comes to the foreground: check at once that the PC is still there. */
+    /** Whether the person ended the connection, so that it does not come back by itself. */
+    val disconnectedByHand: Boolean get() = userDisconnected
+
+    /**
+     * Called when the app is opened anew, and not just brought back: a connection the person ended before does not
+     * count any more, unless Android ended the app meanwhile and [disconnectedByHand] was kept for it.
+     */
+    fun onAppOpened(disconnectedByHand: Boolean = false) {
+        userDisconnected = disconnectedByHand
+    }
+
+    /** Called when the app comes to the foreground: be connected again, whichever page is shown. */
     fun onAppForegrounded() {
         onScreen = true
         updateDiscovery()
         wifi.verifyNow()
+        returnToPc()
         refreshBluetooth()
     }
+
+    /**
+     * Connects to the PC used last, now that the app is on screen, and tries for a few seconds: the phone's own
+     * Wi-Fi may still be waking up. Leaves alone what is going on already, and a PC that the person put away.
+     */
+    private fun returnToPc() {
+        returnedAtMs = nowMs()
+        askForPc()
+    }
+
+    /** Whether the app came to the front so recently that the PC is asked for directly. */
+    private fun justReturned() = onScreen && returnedAtMs.let { it != null && nowMs() - it < wifiTiming.returnWithinMs }
+
+    private fun askForPc() {
+        if (returning?.isActive == true) return // It goes on for longer: see justReturned.
+        returning = scope.launch {
+            val preferences = settings.preferences.first()
+            if (!preferences.autoConnect || !preferences.onboardingShown) return@launch
+            val known = DeviceList.build(withContext(Dispatchers.IO) { store.all() }, discovery.servers.value)
+            val pc = known.firstOrNull { it.paired && it.id == _activeId.value } ?: DeviceList.lastUsed(known) ?: return@launch
+            val key = pc.publicKey ?: return@launch
+            val state = wifi.connectionState.value
+            val busy = userDisconnected || _pairing.value != null || connectJob?.isActive == true ||
+                _activeTransport.value != ConnectionState.Transport.WIFI
+            // Windows still answers for a moment after it was told to end.
+            val ending = endedAtMs?.let { nowMs() < it + endingTakesMs } == true
+            val settled = state is ConnectionState.Connected || state is ConnectionState.Connecting ||
+                state is ConnectionState.Failed && state.reason in NEEDS_THE_PERSON
+            if (busy || ending || settled) return@launch
+
+            connectJob = coroutineContext.job
+            retry = { connect(pc) }
+            _activeId.value = pc.id
+            val target = ConnectionTarget.Wifi(pc.host, pc.port, key, pc.name)
+            when (val outcome = wifi.returnTo(target, again = state !is ConnectionState.Disconnected, askMore = ::justReturned)) {
+                WifiInputDispatcher.ConnectOutcome.Connected -> {
+                    val now = wifi.connectedTo ?: target
+                    onWifiConnected(Candidate(pc.name, now.host, now.port, key), replacing = null)
+                }
+                is WifiInputDispatcher.ConnectOutcome.Failed -> onWifiFailed(Candidate(pc.name, pc.host, pc.port, key), outcome.reason)
+                WifiInputDispatcher.ConnectOutcome.Superseded -> Unit
+            }
+        }
+    }
+
+    private fun nowMs() = System.nanoTime() / 1_000_000
 
     /** Called when the app is no longer on screen: listening for a sleeping PC costs battery. */
     fun onAppBackgrounded() {
@@ -590,7 +655,7 @@ class ConnectionManager internal constructor(
     }
 
     fun dispatch(event: InputEvent) {
-        if (event is InputEvent.LaunchAction && event.action in ENDS_WINDOWS) endedAtMs = System.nanoTime() / 1_000_000
+        if (event is InputEvent.LaunchAction && event.action in ENDS_WINDOWS) endedAtMs = nowMs()
         activeDispatcher.dispatch(event)
     }
 
@@ -662,23 +727,15 @@ class ConnectionManager internal constructor(
         }
     }
 
-    /** Opening the app connects to the PC used last, if it is on the network. */
-    private fun observeAutoConnect() {
-        scope.launch {
-            combine(devices, connectionState, prefs) { list, state, p -> Triple(list, state, p) }
-                .collect { (list, state, p) ->
-                    if (autoConnectDone || userDisconnected || !p.autoConnect || !p.onboardingShown) return@collect
-                    if (!discoveryWanted || state !is ConnectionState.Disconnected || _pairing.value != null) return@collect
-                    val candidate = DeviceList.autoConnectCandidate(list) ?: return@collect
-                    autoConnectDone = true
-                    connect(candidate)
-                }
-        }
-    }
-
     /** A PC that went to sleep, or was lost, is connected to again when it is heard on the network. */
     private fun observeReturn() {
-        scope.launch { wifi.connectionState.collect { updateDiscovery() } }
+        scope.launch {
+            wifi.connectionState.collect {
+                updateDiscovery()
+                // The link turned out to be dead just after the app came back: ask for the PC rather than wait for it.
+                if (it is ConnectionState.Reconnecting && justReturned()) askForPc()
+            }
+        }
         scope.launch {
             combine(wifi.connectionState, discovery.servers, ::Pair).collect { (state, servers) ->
                 if (state !is ConnectionState.Failed || state.reason !in COMES_BACK || userDisconnected) return@collect
@@ -697,7 +754,11 @@ class ConnectionManager internal constructor(
         val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
         try {
             cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) = onNetworkChanged()
+                override fun onAvailable(network: Network) {
+                    onNetworkChanged()
+                    scope.launch { if (onScreen) returnToPc() }
+                }
+
                 override fun onLost(network: Network) = onNetworkChanged()
             })
         } catch (t: Exception) {
@@ -729,6 +790,9 @@ class ConnectionManager internal constructor(
 
         /** The ways of losing a PC after which it is worth listening for it. */
         private val COMES_BACK = setOf(FailureReason.ASLEEP, FailureReason.CONNECTION_LOST)
+
+        /** What trying again does not help: the person has to pair the PC anew. */
+        private val NEEDS_THE_PERSON = setOf(FailureReason.NOT_PAIRED, FailureReason.KEY_CHANGED)
 
         /** How long to wait for discovery to show a PC whose QR code gave no address that answered. */
         private const val DISCOVERY_WAIT_MS = 4_000L

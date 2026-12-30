@@ -414,7 +414,7 @@
     <string name="keyboard_at_once_subtitle">Every key reaches the PC the moment you press it, without suggestions from your phone’s keyboard.</string>
 
     <string name="connection_auto">Connect automatically</string>
-    <string name="connection_auto_subtitle">When the app opens, connect to the PC you used last if it is on the network</string>
+    <string name="connection_auto_subtitle">Whenever you open or return to the app, connect to the PC you used last</string>
     <string name="connection_keep_alive">Stay connected in the background</string>
     <string name="connection_keep_alive_subtitle">Keep the connection when you switch apps or turn the screen off, with a notification you can use to pause, change volume or disconnect</string>
 

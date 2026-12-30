@@ -130,12 +130,13 @@ fun RemosaRoot(
         }
     }
 
-    // Connecting from the device list leads to the Remote, but only the first time a
-    // connection comes up: a reconnect must not pull someone away from what they are doing.
+    // A new connection leads from the device list to the Remote, also the one that is there already when the app
+    // opens. A reconnect does not: it must not pull someone away from what they are doing.
     var previous by remember { mutableStateOf<ConnectionState>(ConnectionState.Disconnected) }
-    LaunchedEffect(remote.connection) {
+    LaunchedEffect(remote.connection, destination == null) {
+        if (destination == null) return@LaunchedEffect // Nothing is shown yet.
         val now = remote.connection
-        if (now is ConnectionState.Connected && previous is ConnectionState.Connecting && navController.currentDestination.tab() == Tab.DEVICES) {
+        if (now is ConnectionState.Connected && previous !is ConnectionState.Connected && previous !is ConnectionState.Reconnecting && navController.currentDestination.tab() == Tab.DEVICES) {
             navController.navigateToTab(Tab.REMOTE)
         }
         previous = now

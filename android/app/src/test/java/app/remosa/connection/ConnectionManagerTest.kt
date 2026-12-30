@@ -2,6 +2,7 @@ package app.remosa.connection
 
 import android.app.Application
 import android.os.Looper
+import app.remosa.core.connection.LivenessMonitor
 import app.remosa.core.host.HostOs
 import app.remosa.core.input.ConnectionState
 import app.remosa.core.input.FailureReason
@@ -19,6 +20,9 @@ import app.remosa.settings.SettingsRepository
 import app.remosa.testing.FakeDiscovery
 import app.remosa.testing.InMemoryTrustStore
 import app.remosa.testing.NoiseTestServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -55,6 +59,7 @@ class ConnectionManagerTest {
     private val quick = WifiInputDispatcher.Timing(
         firstAttemptMs = 400, secondAttemptMs = 400, reconnectAttemptMs = 400,
         tickMs = 20, hearWithinMs = 500, diagnosisAttempts = 2, diagnosisTimeoutMs = 150,
+        returnWithinMs = 3_000, returnPauseMs = 50,
     )
 
     @Before
@@ -69,6 +74,7 @@ class ConnectionManagerTest {
         manager = ConnectionManager(
             app, store, discovery, LanNetworks(app), quick, localNetworks = localNetworks,
             endingTakesMs = 1_500,
+            newMonitor = { LivenessMonitor(pingIntervalMs = 200, degradedAfterMs = 800, lostAfterMs = 1_500) },
         )
         settle()
     }
@@ -394,7 +400,6 @@ class ConnectionManagerTest {
 
         // Until it is heard it is left alone.
         val asked = pc.datagrams.get()
-        manager.onAppForegrounded()
         manager.dispatch(InputEvent.Click)
         quietly()
         assertEquals(asked, pc.datagrams.get())
@@ -505,34 +510,219 @@ class ConnectionManagerTest {
         assertTrue(!byName.getValue("Stranger").paired)
     }
 
-    @Test
-    fun `opening the app connects to the PC used last, once`() {
+    // ── The app comes to the front ───────────────────────────────────
+
+    private val home = LocalNetworks { listOf(LocalNetwork("127.0.0.7", 24)) }
+
+    /** The saved settings outlive a test, so each says the ones it depends on. */
+    private fun set(onboardingShown: Boolean = true, autoConnect: Boolean = true) =
+        runBlocking { SettingsRepository(app).update { it.copy(onboardingShown = onboardingShown, autoConnect = autoConnect) } }
+
+    /** A PC that is paired and in use; the guide of the first run is behind the person. */
+    private fun inUse(networks: LocalNetworks = home): NoiseTestServer {
         val pc = server()
-        build(listOf(pairedDevice(pc)))
-        runBlocking { SettingsRepository(app).update { it.copy(onboardingShown = true) } }
-        manager.startDiscovery()
+        build(listOf(pairedDevice(pc)), networks)
+        set()
+        manager.onAppOpened()
+        manager.onAppForegrounded()
+        awaitConnected()
+        return pc
+    }
+
+    /** The phone's screen goes off for long enough to lose the PC, which itself is fine all along. */
+    private fun screenOff(pc: NoiseTestServer) {
+        manager.onAppBackgrounded()
+        pc.silent = true
+        await(timeoutMs = 15_000, what = "the loss") { failure() != null }
+        pc.silent = false
+    }
+
+    @Test
+    fun `opening the app connects to the PC used last, on any page and without hearing it first`() {
+        val pc = server()
+        val other = server(name = "Old-PC")
+        build(listOf(pairedDevice(other, "Old-PC"), pairedDevice(pc).copy(lastConnectedMs = 5)), home)
+        set()
+        val states = mutableListOf<ConnectionState>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { manager.connectionState.collect { states += it } }
+        manager.onAppOpened()
+        manager.onAppForegrounded()
+        awaitConnected()
+        job.cancel()
+        assertEquals(pc.publicKeyBase64, manager.activeId.value)
+        assertEquals(0, other.datagrams.get())
+        // This is what leads from the device list to the Remote.
+        assertTrue("$states", states.any { it is ConnectionState.Connecting })
+        await(what = "the time of use") { store.all().first { it.publicKey == pc.publicKeyBase64 }.lastConnectedMs > 5 }
+    }
+
+    @Test
+    fun `coming back after the screen was off connects again, without hearing the PC first`() {
+        val pc = inUse()
+        screenOff(pc)
+        val states = mutableListOf<ConnectionState>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { manager.connectionState.collect { states += it } }
+        manager.onAppForegrounded()
+        awaitConnected()
+        job.cancel()
+        assertEquals(2, pc.handshakes.get())
+        // The Remote stays as it is meanwhile, and says that it is reconnecting.
+        assertTrue("$states", states.any { it is ConnectionState.Reconnecting } && states.none { it is ConnectionState.Connecting })
+    }
+
+    @Test
+    fun `it happens every time the app comes back`() {
+        val pc = inUse()
+        repeat(2) {
+            screenOff(pc)
+            manager.onAppForegrounded()
+            awaitConnected()
+        }
+        assertEquals(3, pc.handshakes.get())
+    }
+
+    @Test
+    fun `coming back before the loss was noticed asks the PC directly as well`() {
+        val pc = inUse()
+        manager.onAppBackgrounded()
+        pc.forgetSessions()
+        manager.onAppForegrounded()
+        await(what = "a new connection") { pc.handshakes.get() == 2 }
+        awaitConnected()
+    }
+
+    @Test
+    fun `a phone whose network takes a moment to come back tries again until it is there`() {
+        val pc = inUse()
+        screenOff(pc)
+        pc.silent = true
+        manager.onAppForegrounded()
+        quietly(700)
+        assertTrue("${manager.connectionState.value}", manager.connectionState.value is ConnectionState.Reconnecting)
+        pc.silent = false
+        awaitConnected()
+    }
+
+    @Test
+    fun `a PC that is off is said to be off, and connected to when it is heard`() {
+        val pc = inUse()
+        screenOff(pc)
+        pc.silent = true
+        manager.onAppForegrounded()
+        await(what = "the trying") { manager.connectionState.value is ConnectionState.Reconnecting }
+        await(what = "the answer") { failure() == FailureReason.ASLEEP }
+        val asked = pc.datagrams.get()
+        quietly()
+        assertEquals("the trying ends", asked, pc.datagrams.get())
+        pc.silent = false
         discovery.found(announced(pc))
         awaitConnected()
-        assertEquals(1, pc.handshakes.get())
+    }
 
-        // Disconnecting by hand must not bring it straight back.
-        manager.disconnect()
+    @Test
+    fun `leaving the app ends the trying`() {
+        val pc = inUse()
+        screenOff(pc)
+        pc.silent = true
+        manager.onAppForegrounded()
+        await(what = "the trying") { manager.connectionState.value is ConnectionState.Reconnecting }
+        manager.onAppBackgrounded()
+        await(timeoutMs = 1_800, what = "the end") { failure() != null }
+        val asked = pc.datagrams.get()
+        quietly()
+        assertEquals(asked, pc.datagrams.get())
+        pc.silent = false
+        manager.onAppForegrounded()
+        awaitConnected()
+    }
+
+    @Test
+    fun `a PC that has another address now is found there`() {
+        val pc = server()
+        build(listOf(pairedDevice(pc).copy(port = 9)), home)
+        set()
+        manager.onAppForegrounded()
+        await(what = "the listening") { discovery.started }
         discovery.found(announced(pc))
-        val until = System.currentTimeMillis() + 600
-        while (System.currentTimeMillis() < until) { settle(); Thread.sleep(20) }
+        awaitConnected()
+        await(what = "the new address") { store.all().single().port == pc.port }
+    }
+
+    @Test
+    fun `a PC the person disconnected stays so until the app is opened anew`() {
+        val pc = inUse()
+        manager.disconnect()
+        settle()
+        assertTrue(manager.disconnectedByHand)
+        manager.onAppBackgrounded()
+        manager.onAppForegrounded()
+        discovery.found(announced(pc))
+        quietly()
         assertEquals(ConnectionState.Disconnected, manager.connectionState.value)
+
+        manager.onAppBackgrounded()
+        manager.onAppOpened()
+        manager.onAppForegrounded()
+        awaitConnected()
+    }
+
+    @Test
+    fun `an app that Android ended and brought back remembers that the person disconnected`() {
+        val pc = server()
+        build(listOf(pairedDevice(pc)), home)
+        set()
+        manager.onAppOpened(disconnectedByHand = true)
+        manager.onAppForegrounded()
+        quietly()
+        assertEquals(0, pc.datagrams.get())
+    }
+
+    @Test
+    fun `nothing connects by itself if that is switched off`() {
+        val pc = server()
+        build(listOf(pairedDevice(pc)), home)
+        set(autoConnect = false)
+        manager.onAppForegrounded()
+        quietly()
+        assertEquals(0, pc.datagrams.get())
     }
 
     @Test
     fun `automatic connection waits for the first-run guide to be finished`() {
         val pc = server()
-        build(listOf(pairedDevice(pc)))
-        manager.startDiscovery()
-        discovery.found(announced(pc))
-        val until = System.currentTimeMillis() + 600
-        while (System.currentTimeMillis() < until) { settle(); Thread.sleep(20) }
-        assertEquals(ConnectionState.Disconnected, manager.connectionState.value)
+        build(listOf(pairedDevice(pc)), home)
+        set(onboardingShown = false)
+        manager.onAppForegrounded()
+        quietly()
+        assertEquals(0, pc.datagrams.get())
     }
+
+    @Test
+    fun `coming back does not disturb a pairing`() {
+        val pc = inUse()
+        screenOff(pc)
+        val stranger = server(name = "New-PC")
+        manager.connect(entryFor(stranger, "New-PC"))
+        await(what = "the question") { manager.pairing.value is PairingUiState.Verify }
+        manager.onAppForegrounded()
+        quietly()
+        assertTrue(manager.pairing.value is PairingUiState.Verify)
+        assertEquals(1, pc.handshakes.get())
+    }
+
+    @Test
+    fun `a PC that is shutting down is not called while Windows is still ending`() {
+        val pc = inUse()
+        manager.dispatch(InputEvent.LaunchAction(InputEvent.SystemAction.SHUT_DOWN))
+        pc.broadcast(byteArrayOf(0x86.toByte()))
+        await(what = "the goodbye") { failure() == FailureReason.ASLEEP }
+        manager.onAppBackgrounded()
+        manager.onAppForegrounded()
+        quietly()
+        assertEquals(1, pc.handshakes.get())
+    }
+
+    // ── Discovery ────────────────────────────────────────────────────
 
     @Test
     fun `discovery runs only while the list asks for it`() {

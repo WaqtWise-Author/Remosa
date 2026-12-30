@@ -200,6 +200,9 @@ class NoiseTestServer(
         for (to in peers.keys.toList()) sendTo(to, plain)
     }
 
+    /** Forgets every phone that is connected, as the real server does after a minute of silence. */
+    fun forgetSessions() = peers.clear()
+
     /** Messages received whose first byte is [type]. */
     fun receivedOfType(type: Byte): List<ByteArray> = received.filter { it[0] == type }
 

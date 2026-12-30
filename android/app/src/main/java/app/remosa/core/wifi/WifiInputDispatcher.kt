@@ -98,6 +98,9 @@ class WifiInputDispatcher(
         val reconnectAttemptMs: Int = 2_000,
         /** A PC that is not heard within this long after it went quiet is taken to be asleep or off. */
         val hearWithinMs: Long = 20_000,
+        /** How long a PC is asked for once the app is on screen again. The phone's Wi-Fi may take a few seconds to be back. */
+        val returnWithinMs: Long = 12_000,
+        val returnPauseMs: Long = 400,
         val tickMs: Long = 500,
         val diagnosisAttempts: Int = 2,
         val diagnosisTimeoutMs: Int = 400,
@@ -388,6 +391,54 @@ class WifiInputDispatcher(
             Attempt.Silent, Attempt.Broken -> failed(w, result.reason ?: FailureReason.UNREACHABLE)
         }
     }
+
+    /**
+     * Connects to a PC that was used before, for as long as [askMore] says so: the app is on screen again, so the
+     * person wants it now. It is asked directly rather than waited for ([whenHeard] only says where it is by now),
+     * because not every phone and router lets the PC's announcements through.
+     *
+     * [again] says that it was connected a moment ago, so that what is on screen stays and says "Reconnecting".
+     */
+    suspend fun returnTo(w: ConnectionTarget.Wifi, again: Boolean, askMore: () -> Boolean): ConnectOutcome {
+        val mine = begin(w)
+        val since = nowMs() - HEARD_LATELY_MS
+        var pc = w
+        var attempt = 1
+        while (true) {
+            _connectionState.value =
+                if (again) ConnectionState.Reconnecting(w.name, ConnectionState.Transport.WIFI, attempt)
+                else ConnectionState.Connecting(w.name, ConnectionState.Transport.WIFI)
+            // Not cancellable, for the same reason as in connectTo.
+            val result = withContext(Dispatchers.IO + NonCancellable) { attemptOnce(pc, timing.reconnectAttemptMs) }
+            if (!stillWanted(mine)) {
+                (result as? Attempt.Established)?.link?.close()
+                return ConnectOutcome.Superseded
+            }
+            when (result) {
+                is Attempt.Established -> {
+                    onEstablished(result.link, mine)
+                    return ConnectOutcome.Connected
+                }
+                Attempt.NotPaired -> return failed(w, FailureReason.NOT_PAIRED)
+                Attempt.Silent, Attempt.Broken -> attempt++
+            }
+            if (!askMore()) {
+                val reason = withContext(Dispatchers.IO + NonCancellable) { diagnose(pc) }
+                if (!stillWanted(mine)) return ConnectOutcome.Superseded
+                // The app may have come back once more meanwhile.
+                if (!askMore()) return failed(pc, reason)
+            }
+            // Whoever calls this may be on the main thread, whose clock is none of our business.
+            pc = withContext(Dispatchers.Default) {
+                delay(timing.returnPauseMs)
+                withTimeoutOrNull(1) { whenHeard(w, since) } ?: pc
+            }
+            if (!stillWanted(mine)) return ConnectOutcome.Superseded
+        }
+    }
+
+    /** Where the connected PC is, or null while there is none. */
+    val connectedTo: ConnectionTarget.Wifi? get() = link?.target
 
     private fun failed(w: ConnectionTarget.Wifi, reason: FailureReason): ConnectOutcome {
         fail(w, reason)

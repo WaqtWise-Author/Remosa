@@ -100,25 +100,16 @@ class DeviceListTest {
     // ── Automatic connection ─────────────────────────────────────────────
 
     @Test
-    fun `the most recently used online PC is the one to connect to automatically`() {
-        val entries = DeviceList.build(
-            listOf(desk, laptop),
-            listOf(seen("Desk PC", "192.168.1.20", "KEY-DESK"), seen("Laptop", "192.168.1.31", "KEY-LAPTOP")),
-        )
-        assertEquals("Laptop", DeviceList.autoConnectCandidate(entries)?.name)
-    }
-
-    @Test
-    fun `an offline PC is never auto connected, even if it is the latest`() {
+    fun `the PC used last is the one to connect to automatically, heard or not`() {
         val entries = DeviceList.build(listOf(desk, laptop), listOf(seen("Desk PC", "192.168.1.20", "KEY-DESK")))
-        assertEquals("Desk PC", DeviceList.autoConnectCandidate(entries)?.name)
+        assertEquals("Laptop", DeviceList.lastUsed(entries)?.name)
     }
 
     @Test
     fun `new PCs and never-used PCs are not auto connected`() {
         val unused = desk.copy(lastConnectedMs = 0)
         val entries = DeviceList.build(listOf(unused), listOf(seen("Desk PC", "192.168.1.20", "KEY-DESK"), seen("New", "10.0.0.9", "K")))
-        assertNull(DeviceList.autoConnectCandidate(entries))
+        assertNull(DeviceList.lastUsed(entries))
     }
 
     @Test

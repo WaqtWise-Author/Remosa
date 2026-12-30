@@ -81,6 +81,10 @@ The Keys tab is mostly about how it behaves with the phone's own keyboard, which
 
 ## Staying connected
 
+- [ ] On the Remote, turn the phone's screen off, wait a minute, turn it on: the Remote is still there, says *Reconnecting*, and works again within a few seconds. The same after ten minutes, and after using another app.
+- [ ] Close the app and open it again: it connects and goes to the Remote by itself.
+- [ ] *Disconnect*, then turn the screen off and on: it stays disconnected. Close the app and open it: it connects.
+- [ ] With the PC off, open the app: after some fifteen seconds it says that the PC is asleep or off, and connects by itself once the PC is on.
 - [ ] Switch the phone's Wi-Fi off and on: the app shows *Reconnecting* and recovers without help.
 - [ ] Stop the server while a key is held down: nothing stays pressed on the PC.
 - [ ] Settings → Connection → *Stay connected in the background*: leave the app, and the notification's play, volume and disconnect buttons work. Swiping the app away behaves sensibly.

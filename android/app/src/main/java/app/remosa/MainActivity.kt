@@ -116,7 +116,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A link that started the app. (Not again when the system rebuilds the activity: the code in
         // it was good for one use.)
-        if (savedInstanceState == null) openPairingLink(intent)
+        if (savedInstanceState == null) {
+            manager.onAppOpened()
+            openPairingLink(intent)
+        } else if (savedInstanceState.getBoolean(DISCONNECTED_BY_HAND)) {
+            manager.onAppOpened(disconnectedByHand = true)
+        }
 
         setContent {
             val preferences by settings.preferences.collectAsStateWithLifecycle()
@@ -154,6 +159,11 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(DISCONNECTED_BY_HAND, manager.disconnectedByHand)
+    }
+
     /** A link opened while the app is running. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -176,5 +186,9 @@ class MainActivity : ComponentActivity() {
             PairingInvite.Read.NeedsNewerApp -> Toast.makeText(this, R.string.scan_problem_newer, Toast.LENGTH_LONG).show()
             else -> Toast.makeText(this, R.string.scan_problem_damaged, Toast.LENGTH_LONG).show()
         }
+    }
+
+    private companion object {
+        const val DISCONNECTED_BY_HAND = "disconnected-by-hand"
     }
 }

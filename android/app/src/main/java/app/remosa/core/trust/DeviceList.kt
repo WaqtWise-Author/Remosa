@@ -67,11 +67,8 @@ object DeviceList {
         ) + newEntries.sortedWith(compareBy({ it.name.lowercase() }, { it.host }))
     }
 
-    /**
-     * The PC to connect to automatically when the app opens: the most recently used
-     * paired PC, if it is online. Nothing is connected to if no PC has been used yet.
-     */
-    fun autoConnectCandidate(entries: List<DeviceEntry>): DeviceEntry? =
-        entries.filter { it.paired && it.online && it.lastConnectedMs > 0L }
+    /** The paired PC that was used last, or null if none has been used yet. */
+    fun lastUsed(entries: List<DeviceEntry>): DeviceEntry? =
+        entries.filter { it.paired && it.lastConnectedMs > 0L }
             .maxByOrNull { it.lastConnectedMs }
 }
